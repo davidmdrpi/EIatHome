@@ -74,6 +74,8 @@ export function writeSliceFolder(slices) {
 // `dataset` ({ datasetId, families }, see describeDataset), the card used those slices.
 export async function makeCard(unit, { backend = 'wasm', shift = 0, started = '2026-10-26T00:00:00.000Z', dataset = null } = {}) {
   const { workUnitConfig, ROSETTA_CORPUS, RESULT_CARD_VERSION, SPEC, APP_VERSION } = await import('../web/js/workunits.js');
+  const { parameterCount } = await import('../web/js/models.js');
+  const config = workUnitConfig(unit);
   const families = [...(dataset?.families ?? []), 'tone', 'pulsed', 'sweep', 'rosetta', 'randfsk', 'noise'];
   const gain = (base) => ({ persistence: -0.5 + shift, linear: 0.2 + shift, gru: base + shift });
   return {
@@ -81,11 +83,11 @@ export async function makeCard(unit, { backend = 'wasm', shift = 0, started = '2
     version: RESULT_CARD_VERSION,
     spec: SPEC,
     unit,
-    config: workUnitConfig(unit),
+    config,
     app: APP_VERSION,
     tfjs: '4.22.0',
     backend,
-    parameters: 11424,
+    parameters: parameterCount('gru', config.hidden),
     families,
     inputs: { rosetta_corpus: { id: ROSETTA_CORPUS.id, sha256: ROSETTA_CORPUS.sha256 }, slices: dataset ? { dataset_id: dataset.datasetId, slices: [] } : null },
     started,

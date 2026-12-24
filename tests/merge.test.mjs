@@ -303,6 +303,9 @@ test('a v1 merge card validates, fits an issue link, and is rejected when it doe
   assert.match(broken((c) => (c.inputs.slices = { dataset_id: 'x', slices: [] })), /inputs/);
   assert.match(broken((c) => (c.version = 2)), /version/);
   assert.match(broken((c) => (c.arms.shards = null)), /arms\.shards. must be an object/);
+  for (const edit of [(c) => (c.note = 'x'), (c) => (c.metrics.note = 'x'), (c) => (c.metrics.shards.test.note = 1), (c) => (c.metrics.warm.note = 1), (c) => (c.arms.seeds.note = 'x'), (c) => (c.inputs.anchor.note = 'x')]) {
+    assert.match(broken(edit), /fields its spec doesn't define/, edit.toString());
+  }
   assert.deepEqual(validateCard(makeMergeCardV1(7, { shift: 40 })), [], 'a merge that costs far more than log2(k) is still a result');
 });
 

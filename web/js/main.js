@@ -1620,7 +1620,7 @@ async function loadCommunity() {
     ...units.map((u) => {
       // Runs on different slice datasets are separate groups: name the dataset by its id's first characters.
       const data = u.dataset_id ? `slices ${u.dataset_id.slice(0, 8)}` : 'synthetic only';
-      const tr = makeRow([u.unit, u.hidden == null ? u.spec : `${u.spec}, hidden ${u.hidden}`, data, u.runs, u.volunteers.length, u.backends.map((b) => BACKEND_NAMES[b] ?? b).join(', '), STATUS_LABELS[u.status]]);
+      const tr = makeRow([u.unit, u.hidden == null ? u.spec : `${u.spec}, hidden ${u.hidden}`, data, u.runs, u.volunteers.length, u.backends.map((b) => BACKEND_NAMES[b] ?? b).join(', '), `${STATUS_LABELS[u.status]}${u.outliers.length ? ` (${u.agreeing.length} of ${u.volunteers.length} agree)` : ''}`]);
       if (u.dataset_id) tr.cells[2].title = `Dataset ${u.dataset_id}`;
       const issues = document.createElement('td');
       u.issues.filter(Number.isInteger).forEach((n, i) => {
@@ -1797,7 +1797,7 @@ function renderRecordedUnits(index) {
     const criterion = u.status === 'single'
       ? `Needs a different volunteer’s run within ${AGREEMENT_TOLERANCE} on all ${u.metrics} metrics`
       : u.status === 'replicated'
-        ? `Agree within ${AGREEMENT_TOLERANCE} on all ${u.metrics} metrics (largest difference ${fmt(u.spread, 4)})`
+        ? `${u.outliers.length ? `${u.agreeing.length} of ${u.volunteers.length} agree` : 'Agree'} within ${AGREEMENT_TOLERANCE} on all ${u.metrics} metrics (largest difference ${fmt(u.spread, 4)})`
         : `Apart by more than ${AGREEMENT_TOLERANCE} on ${u.over.length} of ${u.metrics} metrics: ${u.over.slice(0, 3).map((w) => `${w.metric} ${Number.isFinite(w.spread) ? fmt(w.spread, 3) : 'missing'}`).join(', ')}`;
     const tr = makeRow([`${u.spec} #${u.unit}`, u.dataset_id ? `slices ${u.dataset_id.slice(0, 8)}` : 'synthetic only', u.volunteers.length, UNIT_STATUS[u.status], criterion]);
     tr.dataset.status = u.status;

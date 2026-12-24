@@ -336,11 +336,25 @@ the training data, not generalization. The split trusts the manifest's start tim
 detect a copy whose bytes and start time were both deliberately altered.
 
 **Determinism:** in our tests, the same unit on the same backend (WebAssembly) gave identical
-metrics across repeat runs and fresh tabs. Different backends (WebGPU, WebGL, WebAssembly)
-use different floating-point paths, so compare across backends within a tolerance.
+metrics across repeat runs and fresh tabs, and in Node. Different backends (WebGPU, WebGL,
+WebAssembly) use different floating-point paths, so compare across backends within a tolerance.
+Against WebAssembly in Chromium, unit 0 on plain JS (in Node) and on WebGPU, and units 0, 1 and 3
+on WebGL, came within 0.0002 on every metric. The GPUs were emulated in software: physical GPUs
+and other browsers aren't measured yet. This needs Adam's epsilon set to 1e-7 explicitly. Left
+out, TensorFlow.js used 1e-4 on WebGL, which moved some metrics by up to 0.044 (app versions
+before 0.5.0).
 
-**Trust:** a submitted card is a claim, not a verified result. Replication by an independent
-volunteer, on the same spec and unit, is what confirms it.
+**Trust:** a submitted card is a claim until it's checked.
+
+- **Track A cards** are recomputed. The Action runs the unit again (`tools/track_a_unit.mjs`: the
+  Live Lab's own engine in Node, 10 to 25 seconds) and records the card only if every metric is
+  within 0.02 of that run, together with the largest difference.
+- **Merge cards** take minutes to compute, so only their form, and the numbers that follow from
+  the spec, are checked. Replication by an independent volunteer, on the same spec and unit, is
+  what confirms them.
+- **What this doesn't show:** that a volunteer ran the unit. A card copied from someone else's, or
+  from the recomputation tool, is as correct as an honest one. It can't change a result, but it
+  does count as a run.
 
 **Collection:** "Submit as a GitHub issue" opens an issue with the card in its body, as compact
 JSON, and copies the card to the clipboard. GitHub refuses URLs longer than about 8 KB, so a
@@ -351,13 +365,18 @@ for the volunteer to paste it into. A GitHub Action
 - the configuration must equal the spec's configuration for that unit;
 - the Rosetta corpus must be the pinned one;
 - any Voyager data must be the slices the site publishes;
-- every metric must be a number.
+- the parameter count must be the unit's;
+- every metric must be a number its definition allows: at most 1 for a prediction gain or an R²,
+  at least 0 for a loss, an error or a spread;
+- the card can't hold a field the spec doesn't define, since cards are published as submitted.
 
 The Action rejects duplicates: the same issue, an identical card, or the same volunteer
 re-submitting the same unit. It appends a valid card to `web/data/community_results.json` and
-redeploys the Live Lab. The Work units tab shows each unit's status. A unit is **replicated**
-when runs from at least two volunteers agree within 0.02 on every metric, and marked **runs
-disagree** when they don't. Each volunteer's first run of a unit is the one compared.
+redeploys the Live Lab. The Work units tab shows each unit's status. Each volunteer's first run of a
+unit is the one compared. A unit is **replicated** when at least two of those runs, and more than
+half of them, agree with each other within 0.02 on every metric. So one run that disagrees can't
+undo a replicated unit: it's shown as left out, and doesn't count in that volunteer's tally. When
+there's no such majority, the unit is marked **runs disagree**.
 
 **`recovery/v1`** (`web/js/recovery.js`, issue #13) measures which weak signals two standard
 detectors find at a fixed false-alarm rate. It replaced `recovery/v0`, whose de-Doppler search

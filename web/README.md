@@ -94,8 +94,9 @@ shards are the training text in order without overlap, that TIES's mean over all
 the expected merge where the workers agree in sign and the trim removes no survivor (and not
 when they disagree, or when trimming after the drop removes survivors), and that a
 malformed value anywhere in a card is rejected, never thrown on.
-`tests/community.test.mjs` checks card validation, replication summaries and the ingestion
-script, and `tests/ingest_issues.test.mjs` runs the ingestion driver against a local git
+`tests/community.test.mjs` checks card validation (impossible values and fields the spec doesn't
+define are refused), replication by majority and the ingestion script, whose Track A recomputation
+`tests/fake_track_a_unit.mjs` stands in for, and `tests/ingest_issues.test.mjs` runs the ingestion driver against a local git
 remote and a fake `gh`. `tests/lifecycle.test.mjs` checks the Contributions tab's stages: a card
 from computed to submitted as the browser's marks say, recorded cards single, replicated or
 disagreeing (naming the metrics apart) as their unit's runs are, recovery cards recomputed and
@@ -123,6 +124,8 @@ headless Chromium. It checks that:
   merges each, gives the same card when run again, keeps it in the browser, and its card passes
   ingestion's checks; and with pinned tokens Track B's transformer trains from θ₀ and finds
   Rosetta's structure;
+- a Track A unit run on the page, on WebAssembly or WebGL, gives a card that matches the ingestion
+  workflow's recomputation in Node;
 - a recovery unit run on the page gives a card that ingestion's checks accept, recomputation
   included, and community recovery units are combined once per unit, apart from the replicated
   units;
@@ -229,8 +232,8 @@ criterion that decides it and the numbers it was decided on. It reads only the r
   computed here; submitted (an opened issue is a draft until posted); validated, once
   `data/community_results.json` holds the exact card, against the checks
   `tools/ingest_result.mjs` applies to its kind; replicated, when a different volunteer's run of
-  the unit on the same data agrees within 0.02 on every metric (the tab lists the metrics that
-  don't), or for a recovery unit recomputed on the published windows; and counted. The cards
+  the unit on the same data agrees within 0.02 on every metric, and more than half of all its
+  volunteers' runs agree (the tab lists the metrics that don't), or for a recovery unit recomputed on the published windows; and counted. The cards
   carry measurements, not weights, so nothing merges them into a model.
 - **Recorded result cards**, by unit: not replicated yet, disagreeing, replicated, in that order.
 - **The checkpoint pilot** (`tracks/llm/PILOT.md`), from `data/pilot_status.json`: each
@@ -296,8 +299,18 @@ Things to know as a maintainer:
 - The workflow needs to push to `main`. If you add branch protection, allow GitHub Actions
   to push. Until then, valid cards wait with `work-unit-pending` and the run fails, so you
   get GitHub's failed-workflow notice.
-- Anyone can open an issue, so the stored results are claims. The page only calls a unit
-  replicated when different volunteers agree, comparing runs only on the same slice dataset.
-- Recovery cards (`recovery/v0` and `v1`) are different: `tools/ingest_result.mjs` reruns the unit on
-  the published windows (`data/recovery/`) and records the card only if its counts match. The
+- Anyone can open an issue, so a card is a claim until it's checked. `tools/ingest_result.mjs`
+  runs a Track A card's unit again (`tools/track_a_unit.mjs`, Node only, 10 to 25 seconds) and
+  records the card only if every metric is within 0.02 of that run. If the run itself fails, the
+  issue is labelled `work-unit-pending` and retried. Merge cards take minutes to compute, so
+  they're checked for form and rely on replication.
+- The page calls a unit replicated when more than half of its volunteers' runs, and at least two,
+  agree with each other, comparing runs only on the same slice dataset. One run that disagrees is
+  shown as left out.
+- A card can't hold fields its spec doesn't define, since cards are committed and published as
+  submitted. A new field needs a new card version, and its shape in `js/community.js`,
+  `js/merge.js` or `js/recovery.js`.
+- Recovery cards (`recovery/v0` and `v1`) are recomputed exactly: `tools/ingest_result.mjs` reruns
+  the unit on the published windows (`data/recovery/`) and records the card only if its counts
+  match. The
   Recovery tab adds up the recorded v1 units, counting each unit number once.

@@ -86,7 +86,8 @@ async function setup() {
     writeFileSync(statePath, JSON.stringify(state));
   };
   const ingest = (...args) => {
-    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: REPO, FAKE_GH_STATE: statePath };
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: REPO, FAKE_GH_STATE: statePath,
+                  EIATHOME_TRACK_A: join(ROOT, 'tests', 'fake_track_a_unit.mjs') };
     return spawnSync(process.execPath, [join(ROOT, 'tools', 'ingest_issues.mjs'), ...args], { cwd: work, env, encoding: 'utf8' });
   };
   const recorded = () => JSON.parse(git(origin, 'show', 'main:web/data/community_results.json')).results.map((r) => r.issue);

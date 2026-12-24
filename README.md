@@ -266,13 +266,14 @@ BOINC.
 
 **Browser first.** The [Live Lab](https://davidmdrpi.github.io/EIatHome/) is a static site
 (GitHub Pages) that runs work units in a Web Worker with TensorFlow.js, on WebAssembly, WebGPU
-or WebGL. Each unit is fully determined by its number, so anyone can re-run it: replication is
-how results are checked. Signals come either from in-browser generators or from **micro-slices**,
+or WebGL. Each unit is fully determined by its number, so anyone can re-run it: recomputation and
+replication are how results are checked. Signals come either from in-browser generators or from **micro-slices**,
 16 KB windows of real data cut by [`tools/extract_slices.py`](tools/extract_slices.py), so
 nobody downloads a multi-gigabyte file. Results are small JSON cards that volunteers download or
-submit as a pre-filled GitHub issue. A GitHub Action checks each card against its spec and
-adds it to the community results shown in the Live Lab, where a unit counts as replicated once
-two volunteers' runs agree. The Live Lab's Contributions tab shows where each contribution
+submit as a pre-filled GitHub issue. A GitHub Action checks each card against its spec, runs its
+unit again when that's quick enough (Track A and recovery units), and adds it to the community
+results shown in the Live Lab, where a unit counts as replicated once two or more volunteers'
+runs, a majority, agree. The Live Lab's Contributions tab shows where each contribution
 stands and why: the checks it passed or failed, its replication, and for the checkpoint pilot
 its merge. There's no server to run or pay for.
 

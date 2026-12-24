@@ -10,7 +10,7 @@
 // Everything is plain float64 arithmetic in a fixed order, so a unit's counts are identical on
 // every machine.
 
-import { isIsoDate, isVersion, sameJSON, unknownKeys } from './cards.js';
+import { UNKNOWN_FIELDS, isIsoDate, isVersion, sameJSON, unknownFields } from './cards.js';
 import { MAX_UNIT, APP_VERSION } from './workunits.js';
 import { deriveSeed, makeRng } from './rng.js';
 import { sha256Hex } from './slices.js';
@@ -377,7 +377,8 @@ export function recoveryCard(unit, results, { seconds, started, spec = RECOVERY_
 
 const SIGNAL_FREE = RECOVERY_DATA.shape[0] - KINDS.length * STRENGTHS.length * PER_CELL;
 
-const CARD_KEYS = ['format', 'version', 'spec', 'unit', 'config', 'inputs', 'app', 'seconds', 'started', 'results'];
+// config and results are compared or checked whole.
+const CARD_SHAPE = { format: null, version: null, spec: null, unit: null, config: undefined, inputs: { windows_sha256: null }, app: null, seconds: null, started: null, results: undefined };
 
 // Checks a recovery card's form and that its counts are possible. Returns a list of problems
 // (empty means valid). Ingestion also recomputes the unit: see verifyRecoveryCard.
@@ -390,7 +391,7 @@ export function validateRecoveryCard(card) {
   if (!Number.isInteger(card.unit) || card.unit < 0 || card.unit > MAX_UNIT) fail(`\`unit\` must be a whole number from 0 to ${MAX_UNIT}.`);
   else if (!sameJSON(card.config, recoveryConfig(card.unit, card.spec))) fail("`config` doesn't match the spec for this unit.");
   if (card.inputs?.windows_sha256 !== RECOVERY_DATA.sha256) fail("The background windows don't match the spec's.");
-  if (unknownKeys(card, CARD_KEYS) || unknownKeys(card.inputs, ['windows_sha256'])) fail('The card has fields the spec doesn’t define.');
+  if (unknownFields(card, CARD_SHAPE)) fail(UNKNOWN_FIELDS);
   if (!isVersion(card.app)) fail('`app` must be a version like 0.4.0.');
   if (!Number.isFinite(card.seconds) || card.seconds < 0) fail('`seconds` must be a non-negative number.');
   if (!isIsoDate(card.started)) fail('`started` must be an ISO 8601 date in UTC, like 2026-10-27T00:00:00.000Z.');

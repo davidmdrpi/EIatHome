@@ -1,13 +1,15 @@
 // End-to-end checks in headless Chromium: the Live Lab served as a static site.
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { extname, join, normalize } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
-import { MAX_ISSUE_URL, extractCard, submissionText, validateCard } from '../web/js/community.js';
+import { MAX_ISSUE_URL, extractCard, submissionText, validateCard, verifyLabCard } from '../web/js/community.js';
 import { matchedSize, matchedTokenWidth, parameterCount, tokenParameterCount } from '../web/js/models.js';
 import { parseRecoveryWindows, recoveryCard, recoveryConfig, runRecoveryUnit, verifyRecoveryCard } from '../web/js/recovery.js';
 import { RESULT_CARD_VERSION } from '../web/js/workunits.js';
@@ -90,6 +92,10 @@ async function runUnit(page, unit) {
   await page.evaluate(() => (document.getElementById('wu-status').textContent = ''));
   return card;
 }
+
+// A Track A unit run again as the ingestion workflow does, in Node.
+const TRACK_A = fileURLToPath(new URL('../tools/track_a_unit.mjs', import.meta.url));
+const recompute = async (unit) => JSON.parse((await promisify(execFile)(process.execPath, [TRACK_A, String(unit)])).stdout.trim().split('\n').pop());
 
 test('HTML in slice metadata is displayed literally, never run', async () => {
   const { page, errors } = await openLab();
@@ -535,6 +541,7 @@ test('a card from a real work unit passes the checks the ingestion workflow runs
   assert.equal(card.inputs.slices.dataset_id, published.datasetId);
   assert.ok(published.families.every((f) => card.families.includes(f)), 'the card covers every published family');
   assert.deepEqual(validateCard(card, { published }), []);
+  assert.deepEqual(verifyLabCard(card, await recompute(2)), [], 'the workflow’s recomputation in Node gives the same metrics');
 
   // Submit: the link fits GitHub's URL limit and its issue body holds this card. Clicking it
   // opens the issue (stubbed here) and puts the card on the clipboard too.
@@ -551,6 +558,24 @@ test('a card from a real work unit passes the checks the ingestion workflow runs
   await issue.close();
   assert.deepEqual(errors, []);
   await page.close();
+});
+
+test('a unit run on WebGL gives the metrics WebAssembly does, so it can be recomputed and replicated', async () => {
+  // Its own browser: headless Chromium offers WebGL in software only when asked.
+  const gl = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  try {
+    const page = await gl.newPage();
+    await page.goto(base);
+    await page.waitForFunction(() => document.getElementById('backend-status').textContent.startsWith('Computing'), null, { timeout: 60000 });
+    await waitForPublished(page);
+    await page.selectOption('#backend', 'webgl');
+    await page.waitForFunction(() => /WebGL/.test(document.getElementById('backend-status').textContent), null, { timeout: 60000 });
+    const [card, recomputed] = await Promise.all([runUnit(page, 0), recompute(0)]);
+    assert.deepEqual([card.backend, recomputed.backend], ['webgl', 'wasm']);
+    assert.deepEqual(verifyLabCard(card, recomputed), []);
+  } finally {
+    await gl.close();
+  }
 });
 
 test('a card too long for a link is put on the clipboard, for an issue with a json block to paste into', async () => {

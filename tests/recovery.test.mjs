@@ -191,8 +191,8 @@ test('cards that would not reproduce are rejected, by their form or by recomputa
   assert.match(validateCard(tampered((c) => (c.results.both['0.01'].tone[0] = 18))).join(' '), /consistent/);
   assert.match(validateCard(tampered((c) => (c.results.extra = 1))).join(' '), /signal_free, false_alarms/);
   // Fields the spec doesn't define, and text where a version or a date belongs, aren't recorded.
-  assert.match(validateCard(tampered((c) => (c.note = 'see example.com'))).join(' '), /fields the spec doesn’t define/);
-  assert.match(validateCard(tampered((c) => (c.inputs.note = 'x'))).join(' '), /fields the spec doesn’t define/);
+  assert.match(validateCard(tampered((c) => (c.note = 'see example.com'))).join(' '), /fields its spec doesn't define/);
+  assert.match(validateCard(tampered((c) => (c.inputs.note = 'x'))).join(' '), /fields its spec doesn't define/);
   assert.match(validateCard(tampered((c) => (c.app = 'example.com'))).join(' '), /`app`/);
   assert.match(validateCard(tampered((c) => (c.started = '1 Jan 2026 (see example.com)'))).join(' '), /`started`/);
   // Possible counts, but not this unit's: only recomputing the unit catches it.

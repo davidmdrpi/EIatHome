@@ -13,7 +13,7 @@
 //
 // No DOM: the Contributions tab renders what these return, and the tests run them in Node.
 
-import { AGREEMENT_TOLERANCE, cardDataset, isRecoveryCard, metricValues, summarize, unitKey } from './community.js';
+import { AGREEMENT_TOLERANCE, cardDataset, isRecoveryCard, metricValues, spreads, summarize, unitKey } from './community.js';
 import { cardKey } from './contributions.js';
 import { fixed, possessive } from './format.js';
 import { isMergeCard } from './merge.js';
@@ -34,21 +34,9 @@ const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const sentence = (text) => capital(text).replace(/\.?$/, '.');
 const list = (items) => (items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
 
-// How far apart a unit's runs are on each metric: [{ metric, spread }], widest first. A metric
-// some run lacks has an infinite spread (agree() fails on it too).
-export function spreads(cards) {
-  const values = cards.map(metricValues);
-  const keys = [...new Set(values.flatMap(Object.keys))];
-  return keys
-    .map((metric) => {
-      const xs = values.map((v) => v[metric]);
-      return { metric, spread: xs.every(Number.isFinite) ? Math.max(...xs) - Math.min(...xs) : Infinity };
-    })
-    .sort((a, b) => b.spread - a.spread || (a.metric < b.metric ? -1 : 1));
-}
-
 // The community results by card text and by unit (spec, unit and dataset), with each unit's
-// replication as summarize() decides it and how far its volunteers' first runs are apart.
+// replication as summarize() decides it and how far apart its volunteers' first runs are: the
+// agreeing ones if it's replicated, all of them if not.
 export function communityIndex(results) {
   const byText = new Map(results.map((r) => [JSON.stringify(r.card), r]));
   const groups = new Map();
@@ -60,11 +48,13 @@ export function communityIndex(results) {
   const units = new Map();
   for (const [key, runs] of groups) {
     const [unit] = summarize(runs).units;
-    const firstRuns = unit.volunteers.map((v) => runs.find((r) => r.submitted_by === v));
+    const compared = unit.status === 'replicated' ? unit.agreeing : unit.volunteers;
+    const firstRuns = compared.map((v) => runs.find((r) => r.submitted_by === v));
     const widths = spreads(firstRuns.map((r) => r.card));
     units.set(key, {
       ...unit,
       key,
+      compared: firstRuns.map((r) => r.card),
       metrics: Object.keys(metricValues(runs[0].card)).length,
       spread: firstRuns.length > 1 ? Math.max(0, ...widths.map((w) => w.spread)) : null,
       over: firstRuns.length > 1 ? widths.filter((w) => w.spread > AGREEMENT_TOLERANCE) : [],
@@ -72,6 +62,12 @@ export function communityIndex(results) {
   }
   const recovery = results.filter((r) => isRecoveryCard(r.card));
   return { byText, units, recovery };
+}
+
+// The widest gaps, in words.
+function listed(over) {
+  const shown = over.slice(0, 3).map((w) => `${w.metric} (${Number.isFinite(w.spread) ? `apart by ${bits(w.spread)}` : 'missing in a run'})`);
+  return `${list(shown)}${over.length > 3 ? ` and ${plural(over.length - 3, 'more')}` : ''}`;
 }
 
 const KIND_SPECS = { lab: 'Track A work unit', merge: 'merge unit', recovery: 'recovery unit' };
@@ -86,7 +82,7 @@ function validationCriteria(card, kind) {
     return `${settings}, its inputs are the pinned Rosetta corpus and the anchor’s θ₀, and its numbers hold together: the corpus’s split targets and unigram baseline, the payload sizes and kept share this unit’s DARE masks give, and a kept worker that is the best on validation`;
   }
   const slices = cardDataset(card) ? ', its slices the ones this site publishes' : '';
-  return `${settings} (hidden size ${card.config?.hidden ?? '?'}), its inputs the pinned Rosetta corpus${slices}, and every metric is present and numeric`;
+  return `${settings} (hidden size ${card.config?.hidden ?? '?'}), its inputs the pinned Rosetta corpus${slices}, and the check’s own run of the unit gives every metric to within ${AGREEMENT_TOLERANCE}`;
 }
 
 // A browser card's stages. marks: this browser's { [cardKey]: { saved?, opened? } }; index:
@@ -123,20 +119,25 @@ export function cardLifecycle(card, { marks = {}, index }) {
       : 'once recorded, it is combined with the other recorded recovery units into the community detection rates');
   } else {
     unit = record ? index.units.get(unitKey(card)) ?? null : null;
-    const rule = `a different volunteer’s run of unit ${card.unit} on the same data agrees within ${AGREEMENT_TOLERANCE} on every metric (${plural(metrics, 'metric')} here)`;
+    const rule = `a different volunteer’s run of unit ${card.unit} on the same data agrees within ${AGREEMENT_TOLERANCE} on every metric (${plural(metrics, 'metric')} here), and more than half of its volunteers’ runs agree`;
     if (!unit) {
       stage('replicated', 'Replicated', 'pending', `it counts as replicated once ${rule}`);
       stage('counted', 'Counted', 'pending', 'replicated units are counted in the community table and in each volunteer’s tally');
     } else if (unit.status === 'single') {
       stage('replicated', 'Replicated', 'current', `${plural(unit.runs, 'run')} from one volunteer so far: it counts as replicated once ${rule}`);
       stage('counted', 'Counted', 'pending', 'listed in the community results as one volunteer’s run, and counted as replicated once it is');
+    } else if (unit.status === 'replicated' && unit.outliers.includes(record.submitted_by)) {
+      const over = spreads([card, ...unit.compared]).filter((w) => w.spread > AGREEMENT_TOLERANCE);
+      stage('replicated', 'Replicated', 'failed', `${possessive(plural(unit.agreeing.length, 'volunteer'))} runs replicate the unit, but this one differs from them by more than ${AGREEMENT_TOLERANCE} on ${over.length} of ${plural(unit.metrics, 'metric')}: ${listed(over)}. That could be a backend difference (${unit.backends.join(', ')}) or a bug`);
+      stage('counted', 'Counted', 'failed', 'the unit is counted as replicated, but not in this volunteer’s tally');
     } else if (unit.status === 'replicated') {
-      stage('replicated', 'Replicated', 'done', `${possessive(plural(unit.volunteers.length, 'volunteer'))} runs agree within ${AGREEMENT_TOLERANCE} on all ${plural(unit.metrics, 'metric')} (largest difference ${bits(unit.spread)})`);
-      stage('counted', 'Counted', 'done', `counted as a replicated unit in the community table and in each of its ${possessive(plural(unit.volunteers.length, 'volunteer'))} tallies`);
+      const others = unit.outliers.length;
+      stage('replicated', 'Replicated', 'done', others
+        ? `${unit.agreeing.length} of ${possessive(plural(unit.volunteers.length, 'volunteer'))} runs, this one among them, agree within ${AGREEMENT_TOLERANCE} on all ${plural(unit.metrics, 'metric')} (largest difference ${bits(unit.spread)}). ${others === 1 ? 'The other run differs and isn’t' : `The other ${others} runs differ and aren’t`} counted`
+        : `${possessive(plural(unit.volunteers.length, 'volunteer'))} runs agree within ${AGREEMENT_TOLERANCE} on all ${plural(unit.metrics, 'metric')} (largest difference ${bits(unit.spread)})`);
+      stage('counted', 'Counted', 'done', `counted as a replicated unit in the community table and in each of its ${possessive(plural(unit.agreeing.length, 'volunteer'))} tallies`);
     } else {
-      const shown = unit.over.slice(0, 3).map((w) => `${w.metric} (${Number.isFinite(w.spread) ? `apart by ${bits(w.spread)}` : 'missing in a run'})`);
-      const more = unit.over.length > 3 ? ` and ${plural(unit.over.length - 3, 'more')}` : '';
-      stage('replicated', 'Replicated', 'failed', `${possessive(plural(unit.volunteers.length, 'volunteer'))} runs differ by more than ${AGREEMENT_TOLERANCE} on ${unit.over.length} of ${plural(unit.metrics, 'metric')}: ${list(shown)}${more}. That could be a backend difference (${unit.backends.join(', ')}) or a bug`);
+      stage('replicated', 'Replicated', 'failed', `${possessive(plural(unit.volunteers.length, 'volunteer'))} runs differ by more than ${AGREEMENT_TOLERANCE} on ${unit.over.length} of ${plural(unit.metrics, 'metric')}: ${listed(unit.over)}. That could be a backend difference (${unit.backends.join(', ')}) or a bug`);
       stage('counted', 'Counted', 'failed', 'listed as disagreeing, so not counted as replicated');
     }
   }
@@ -296,7 +297,7 @@ export function nextSteps({ index = null, pilot = null, awaiting = {} } = {}) {
     }
     const disagree = units.filter((u) => u.status === 'disagree');
     if (disagree.length) {
-      steps.push({ id: 'disagree', text: `${plural(disagree.length, 'unit’s runs disagree', 'units’ runs disagree')} by more than ${AGREEMENT_TOLERANCE}: ${list(disagree.slice(0, UNIT_LIST).map((u) => `${u.spec} #${u.unit}`))}. Another run shows which result holds.` });
+      steps.push({ id: 'disagree', text: `${plural(disagree.length, 'unit’s runs disagree', 'units’ runs disagree')} by more than ${AGREEMENT_TOLERANCE}: ${list(disagree.slice(0, UNIT_LIST).map((u) => `${u.spec} #${u.unit}`))}. The unit counts as replicated once more than half of its volunteers’ runs agree.` });
     }
   }
   const unsent = Object.entries(awaiting).filter(([, n]) => n > 0);

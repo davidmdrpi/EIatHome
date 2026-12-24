@@ -16,6 +16,7 @@
 //   agree with it.
 
 import { ANCHOR, anchorLayout, layoutBounds, peakTokens } from './anchor.js';
+import { UNKNOWN_FIELDS, isIsoDate, isVersion, unknownFields } from './cards.js';
 import { tokenParameterCount } from './models.js';
 import { deriveSeed, makeRng } from './rng.js';
 import { C, T, rosettaSymbols } from './signals.js';
@@ -311,6 +312,23 @@ export const MERGE_TARGETS = { train: 2511, validation: 367, test: 719 };
 const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const inRange = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
 
+// The fields of a merge card. config, inputs and targets are compared or checked whole.
+const plain = (...keys) => Object.fromEntries(keys.map((k) => [k, null]));
+const COMMON_SHAPE = {
+  ...plain('format', 'version', 'spec', 'unit', 'backend', 'tfjs', 'app', 'parameters', 'seconds', 'started'),
+  config: undefined, inputs: { rosetta_corpus: plain('id', 'sha256'), anchor: plain('id', 'theta0_sha256') }, targets: undefined,
+};
+const SIGNS_SHAPE = plain('agree', 'ties_conflicts', 'cosine');
+const CARD_SHAPE = {
+  ...COMMON_SHAPE, best_epochs: [null], best_seed: null, payload_bytes: [null],
+  metrics: {
+    test_bits: { ...plain('theta0', 'unigram', ...MERGES), seeds: [null] },
+    validation_bits: { ...plain(...MERGES), seeds: [null] },
+    sparsity: plain('dare_kept', ...MERGES),
+    signs: SIGNS_SHAPE,
+  },
+};
+
 // Checks a merge card's form against its spec (v0 or v1). Returns a list of problems (empty
 // means valid). The numbers that follow from the spec alone (DARE's payload sizes and kept
 // share, the unigram baseline) are recomputed. The rest can't be without training, so they're
@@ -325,6 +343,7 @@ export function validateMergeCard(card) {
   const config = (v1 ? mergeConfigV1 : mergeConfig)(card.unit);
   if (JSON.stringify(card.config) !== JSON.stringify(config)) fail("`config` doesn't match the spec for this unit.");
   commonProblems(card, fail);
+  if (unknownFields(card, v1 ? CARD_SHAPE_V1 : CARD_SHAPE)) fail(UNKNOWN_FIELDS);
   if (v1) return [...errors, ...v1Problems(card, config)];
   if (JSON.stringify(card.targets) !== JSON.stringify(MERGE_TARGETS)) fail("`targets` doesn't match the corpus's splits.");
   const workers = config.seeds.length;
@@ -371,11 +390,11 @@ function commonProblems(card, fail) {
   const anchor = card.inputs?.anchor;
   if (anchor?.id !== ANCHOR.id || anchor?.theta0_sha256 !== ANCHOR.theta0_sha256) fail("The anchor doesn't match the spec.");
   if (!BACKENDS.includes(card.backend)) fail(`\`backend\` must be one of ${BACKENDS.join(', ')}.`);
-  if (typeof card.tfjs !== 'string' || !/^\d+\.\d+\.\d+$/.test(card.tfjs)) fail('`tfjs` must be a version like 4.22.0.');
-  if (typeof card.app !== 'string' || card.app.length > 20) fail('`app` must be a short version string.');
+  if (!isVersion(card.tfjs)) fail('`tfjs` must be a version like 4.22.0.');
+  if (!isVersion(card.app)) fail('`app` must be a version like 0.5.0.');
   if (card.parameters !== anchorParameters()) fail(`\`parameters\` must be ${anchorParameters()}, the anchor's.`);
   if (!Number.isFinite(card.seconds) || card.seconds < 0) fail('`seconds` must be a non-negative number.');
-  if (typeof card.started !== 'string' || Number.isNaN(Date.parse(card.started))) fail('`started` must be a date.');
+  if (!isIsoDate(card.started)) fail('`started` must be an ISO 8601 date in UTC, like 2026-10-28T00:00:00.000Z.');
 }
 
 // ---------- trackb-merge/v1 (milestone 5): seeds against shards, and a warm start ----------
@@ -474,6 +493,14 @@ export function mergeCardV1(unit, results, { backend, tfjs, seconds, started }) 
 }
 
 // A v1 card's own checks, after the ones every merge card shares.
+const ARM_BITS_SHAPE = { workers: [null], ...plain(...MERGES_V1) };
+const ARM_SHAPE = { test: ARM_BITS_SHAPE, validation: ARM_BITS_SHAPE, sparsity: plain('dare_kept', ...MERGES_V1), signs: SIGNS_SHAPE };
+const CARD_SHAPE_V1 = {
+  ...COMMON_SHAPE, warm_best_epoch: null,
+  arms: Object.fromEntries(ARMS.map((a) => [a, { best_epochs: [null], best_worker: null, payload_bytes: [null] }])),
+  metrics: { ...plain('theta0', 'unigram'), warm: plain('test', 'validation'), ...Object.fromEntries(ARMS.map((a) => [a, ARM_SHAPE])) },
+};
+
 function v1Problems(card, config) {
   const errors = [];
   const fail = (message) => errors.push(message);
