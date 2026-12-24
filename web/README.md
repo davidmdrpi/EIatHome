@@ -259,9 +259,12 @@ which every command that changes the ledger also runs; CI checks it matches the 
 
 ## Deploying
 
-`.github/workflows/pages.yml` deploys this folder to GitHub Pages on every push to `main`
-that touches `web/`. Enable it once in the repository's **Settings → Pages → Build and
-deployment → Source: GitHub Actions**.
+`.github/workflows/pages.yml` deploys this folder to GitHub Pages after the Tests workflow passes
+on `main`. It always publishes the newest commit that passed (`tools/checkout_tested.sh`), so a
+commit whose tests fail never reaches the site, even when an ingestion job or a run by hand asks
+for a deploy. The only files taken from `main` itself are the two that ingestion jobs commit,
+`data/community_results.json` and `data/pilot_status.json`. Enable it once in the repository's
+**Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
 ## Community results
 
