@@ -9,15 +9,14 @@ import tempfile
 import unittest
 
 import numpy as np
+import torch
 
 from tracks.lesson import lesson
 from tracks.lesson.signals import CHUNKS, CONTROLS, HELD_OUT, KINDS, LENGTH, STAGES, TOKENS, VOCAB, generate
 
 
-def costs(sent, back, shuffled=2.0):
-    """Costs per stage from (first stage, mean of the rest) for the two runs, and a flat shuffled run."""
-    run = lambda first, rest: [first] + [rest] * (STAGES - 1)
-    return {"sent": run(*sent), "reversed": run(*back), "shuffled": [shuffled] * STAGES}
+def record(kind, seed, student, crammer, backwards=False):
+    return {"kind": kind, "seed": seed, "backwards": backwards, "costs": {"student": student, "crammer": crammer}}
 
 
 class SignalTests(unittest.TestCase):
@@ -29,14 +28,17 @@ class SignalTests(unittest.TestCase):
                 self.assertTrue(0 <= x.min() and x.max() < VOCAB)
                 np.testing.assert_array_equal(x, generate(kind, 0))
                 self.assertFalse(np.array_equal(x, generate(kind, 1)))
+                np.testing.assert_array_equal(x[::-1], generate(kind, 0, backwards=True))
 
     def test_lessons_climb_a_step_at_a_time_and_give_right_answers(self):
         for stage in range(STAGES):
             k, row = stage + 1, stage * CHUNKS // STAGES
             for kind, answer in (("parity", lambda d: [sum(d) % 2]), ("running sum", lambda d: [sum(d) % 10]),
-                                 ("largest digit", lambda d: [max(d)]), ("recital", lambda d: [*d, 11])):
+                                 ("largest digit", lambda d: [max(d)]), ("recital", lambda d: [*d, 11]),
+                                 ("backward recital", lambda d: [*d[::-1], 11]), ("sum of threes", lambda d: [sum(d) % 3]),
+                                 ("tally", lambda d: [d.count(0)])):
                 chunk = generate(kind, 3)[row].tolist()
-                mark, size = (2 if kind == "parity" else 10), k + 1 + len(answer([0] * k))
+                mark, size = {"parity": 2, "sum of threes": 3, "tally": 4}.get(kind, 10), k + 1 + len(answer([0] * k))
                 for i in range(0, LENGTH - size + 1, size):
                     self.assertEqual(chunk[i + k:i + size], [mark, *answer(chunk[i:i + k])], f"{kind}, stage {stage}")
 
@@ -61,50 +63,56 @@ class SignalTests(unittest.TestCase):
         self.assertAlmostEqual((slowing[last] == VOCAB - 1).mean(), 1 / 16, delta=0.01)
         self.assertGreater((bursting[first] < 2).mean(), 0.8)
         self.assertLess((bursting[last] < 2).mean(), 0.4)
+        echoing, swelling = generate("echoing", 3), generate("swelling", 3)
+        for lag, part in ((1, first), (STAGES, last)):
+            self.assertAlmostEqual((echoing[part][:, lag:] == echoing[part][:, :-lag]).mean(), 0.7 + 0.3 / VOCAB, delta=0.01)
+        self.assertLess(swelling[first].std(), swelling[last].std() / 2)
         self.assertEqual(len(np.unique(widening[first][:, 1:])), 2)
         self.assertEqual(len(np.unique(widening[last][:, 1:])), VOCAB)
 
 
 class RuleTests(unittest.TestCase):
-    def test_a_lesson_gets_harder_and_is_still_cheapest_as_sent(self):
-        easy_first_and_cheapest = costs((1.0, 1.0), (2.0, 1.5))
-        m = lesson.measure(easy_first_and_cheapest)
-        self.assertAlmostEqual(m["rise"], 1)
-        self.assertAlmostEqual(m["margin"], (2 + 7 * 1.5) / 8 - 1)
-        self.assertTrue(lesson.passes(m, 0.1))
-        self.assertFalse(lesson.passes(m, m["margin"]))
+    def test_the_exam_is_unseen_material_from_the_ending(self):
+        whole, review, exam = set(lesson.WHOLE), set(lesson.REVIEW), set(lesson.EXAM)
+        self.assertFalse(exam & whole)
+        self.assertTrue(review < whole)
+        self.assertEqual(whole | exam, set(range(CHUNKS)))
+        self.assertEqual(review | exam, set(range(CHUNKS * (STAGES - 1) // STAGES, CHUNKS)))
+        self.assertTrue((np.diff(lesson.WHOLE) > 0).all())  # the student reads in order
 
-    def test_a_signal_that_gets_simpler_fails_however_cheap_it_is_as_sent(self):
-        simpler = costs((3.0, 1.0), (1.0, 2.0))
-        m = lesson.measure(simpler)
-        self.assertGreater(m["margin"], 0.5)
-        self.assertFalse(lesson.passes(m, 0))
+    def test_the_crammer_studies_at_least_as_long_as_the_student(self):
+        batches = lambda chunks: -(-len(chunks) // lesson.BATCH)
+        self.assertGreaterEqual(lesson.PASSES * batches(lesson.REVIEW), batches(lesson.WHOLE))
 
-    def test_played_backwards_the_two_runs_swap(self):
-        c = costs((1.0, 1.2), (2.0, 1.5))
-        swapped = {"sent": c["reversed"], "reversed": c["sent"], "shuffled": c["shuffled"]}
-        self.assertEqual(lesson.measure(c, backwards=True), lesson.measure(swapped))
+    def test_gain_is_against_the_crammer_s_best_result(self):
+        self.assertAlmostEqual(lesson.gain({"student": 1.0, "crammer": [3.0, 1.2, 1.5]}), 0.2)
 
-    def test_threshold_uses_only_calibration_controls_and_seeds(self):
-        base = [{"kind": k, "seed": s, "costs": costs((1.0, 1.5), (2.0, 1.5 - 0.1))} for k, s in lesson.plan()]
-        threshold = lesson.summarize(base)["threshold"]
-        for r in base:
-            if r["seed"] in lesson.TEST_SEEDS:
-                r["costs"] = costs((1.0, 1.0), (2.0, 1.9))
-        self.assertEqual(lesson.summarize(base)["threshold"], threshold)
+    def test_threshold_is_the_calibration_controls_largest_gain(self):
+        records = [record(k, s, 1.0, [1.01], b) for k, s, b in lesson.plan()]
+        records[3]["costs"]["crammer"] = [1.05]
+        for r in records:
+            if r["kind"] == "parity":
+                r["costs"]["crammer"] = [1.05 if r["seed"] == lesson.TEST_SEEDS[0] else 1.06]
+        summary = lesson.summarize(records)
+        self.assertAlmostEqual(summary["threshold"], 0.05)
+        self.assertEqual(summary["kinds"]["parity"]["passed"], 7)  # a gain that only equals it doesn't pass
+        self.assertEqual(summary["kinds"]["stationary"]["passed"], 0)
+
+    def test_calibration_and_test_are_apart(self):
         self.assertFalse(set(lesson.CALIBRATION) & set(HELD_OUT))
         self.assertFalse(set(lesson.CALIBRATION_SEEDS) & set(lesson.TEST_SEEDS))
-        base[0]["costs"] = costs((1.0, 1.0), (2.0, 1.9))
-        self.assertGreater(lesson.summarize(base)["threshold"], threshold)
+        tested = {(k, b) for k, s, b in lesson.plan() if s in lesson.TEST_SEEDS}
+        self.assertEqual(tested, {(k, False) for k in KINDS} | {(k, True) for k in CONTROLS})
 
 
 class LearnerTests(unittest.TestCase):
-    def test_orders_share_their_material_and_their_new_network(self):
-        # An unchanging signal costs the same in every order, and the three runs start from the same weights.
-        c = lesson.play(np.zeros((CHUNKS, LENGTH), dtype=np.int64), 0)
-        self.assertEqual(c["sent"], c["reversed"])
-        self.assertEqual(c["sent"], c["shuffled"])
-        self.assertLess(c["sent"][-1], 0.01)
+    def test_both_learners_start_from_the_same_network(self):
+        # One pass over the same chunks gives the same exam result, whoever makes it.
+        chunks = torch.as_tensor(generate("parity", 0)[:80])
+        once, thrice = lesson.learn(chunks, chunks, 1, 5), lesson.learn(chunks, chunks, 3, 5)
+        self.assertEqual(once[0], thrice[0])
+        self.assertEqual(len(thrice), 3)
+        self.assertNotEqual(once, lesson.learn(chunks, chunks, 1, 6))
 
     def test_play_refuses_other_shapes_and_tokens(self):
         for bad in (np.zeros((CHUNKS - 1, LENGTH), dtype=np.int64), np.full((CHUNKS, LENGTH), VOCAB), np.full((CHUNKS, LENGTH), -1)):
@@ -126,6 +134,9 @@ class LearnerTests(unittest.TestCase):
             text.write_text("1 2 3\n")
             with self.assertRaisesRegex(ValueError, "has 3"):
                 lesson.load_tokens(text)
+            text.write_text("1 2.5 x\n")
+            with self.assertRaisesRegex(ValueError, "whole numbers"):
+                lesson.load_tokens(text)
 
 
 class PublishedTests(unittest.TestCase):
@@ -141,11 +152,11 @@ class PublishedTests(unittest.TestCase):
                 lesson.verify(path)
 
     def test_verify_notices_a_changed_design_signal_or_summary(self):
-        self.refused(lambda r: r["design"].update(min_rise=0), "design")
+        self.refused(lambda r: r["design"].update(passes=1), "design")
         self.refused(lambda r: r["records"].pop(), "design")
         self.refused(lambda r: r["records"][5].update(tokens_sha256="0" * 64), "no longer generate")
         self.refused(lambda r: r["summary"].update(threshold=0.01), "summary")
-        self.refused(lambda r: r["records"][-1]["costs"]["sent"].__setitem__(0, 0.0), "summary")
+        self.refused(lambda r: r["records"][-1]["costs"].update(student=0.0), "summary")
 
 
 if __name__ == "__main__":

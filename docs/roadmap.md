@@ -28,6 +28,8 @@ Checked items are done. Pick any open one, and say in an issue that you're worki
 - [x] Live Lab Track B on honest splits: tokenizer and surrogates fitted on training data only, whole-scan holdout for real data, and an other-family control
 - [x] The Rosetta text's own control, its letters shuffled, which separates language from the coding of each letter (Live Lab)
 - [x] Tiny causal language model on token streams, a GRU or a transformer at matched size, scored held out against surrogates, with sampled continuations (Live Lab)
+- [x] The lesson test, `lesson/v1`: whether a signal's run-up is needed to learn its ending, on synthetic lessons and controls ([tracks/lesson](../tracks/lesson/README.md))
+- [ ] The lesson test on real recordings: a tokenizer for long, high time resolution scans, and a threshold from off-source ones
 
 **Phase 4: Volunteers**
 - [x] Browser Live Lab with Track A training, Track B token metrics and `track-a/v0` work units

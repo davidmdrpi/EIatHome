@@ -225,6 +225,19 @@ a fair surrogate scores the same: the present one is within 0.02 on average, and
 every stream tried (40 for each K). So a gap between real and Markov-1 in earlier results isn't
 evidence of structure beyond pairs.
 
+### 4.5 The lesson test
+
+The metrics above ask what a stream contains. The lesson test (`lesson/v1`,
+[tracks/lesson](../tracks/lesson/README.md)) asks whether its early part is needed to understand its
+end. A student network reads the whole stream once, a crammer studies only the last eighth for as
+long, and both sit an exam on parts of the ending neither has seen. The student does better only if
+the run-up taught it something the ending couldn't.
+
+It has been run on synthetic streams only. It passes none of its ten calibration kinds of control,
+and finds lessons that this network can learn but not without the run-up. **A pass isn't evidence of
+a sender:** an echo whose delay slowly grows passes too, and nature makes those. Rule out natural
+processes that build up step by step before reading anything into one.
+
 ## 5. Controls
 
 | ID | Control | Ground truth | Purpose |

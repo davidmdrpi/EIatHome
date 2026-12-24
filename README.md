@@ -74,6 +74,7 @@ come from a session the model also trained on. What's done and what's next is in
 | [`web/`](web/README.md) | The Live Lab: a static site, with TensorFlow.js in Web Workers |
 | [`tracks/llm/`](tracks/llm/README.md) | The signal-token transformer, the session benchmark and the checkpoint pilot (Python) |
 | [`tracks/recovery/`](tracks/recovery/README.md) | Blinded signal-recovery tests on real off-source data (Python) |
+| [`tracks/lesson/`](tracks/lesson/README.md) | The lesson test: does a signal's early part teach its end? Synthetic signals only so far (Python) |
 | [`tracks/rnn/`](tracks/rnn) | Track A notebooks |
 | [`tools/`](tools) | Data tools, and the checks that record submitted results |
 

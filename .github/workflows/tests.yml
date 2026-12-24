@@ -64,6 +64,9 @@ jobs:
       - run: python -m tracks.llm.pilot verify
       # The Live Lab's copy of its status (web/data/pilot_status.json) is the ledger's.
       - run: python -m tracks.llm.pilot export --check
+      - run: python -m unittest discover -s tests -p 'test_lesson.py' -v
+      # The lesson test's published results: signals and summary recomputed, two signals trained again.
+      - run: python -m tracks.lesson.lesson verify
 
   extract-slices:
     runs-on: ubuntu-latest

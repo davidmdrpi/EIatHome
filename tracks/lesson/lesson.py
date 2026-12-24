@@ -172,9 +172,12 @@ def table(summary):
 def load_tokens(path):
     """The first TOKENS tokens of a .npy file or a text file of whole numbers, as chunks."""
     path = Path(path)
-    tokens = np.load(path, allow_pickle=False).ravel() if path.suffix == ".npy" else np.array(path.read_text().split(), dtype=np.int64)
-    if not np.issubdtype(tokens.dtype, np.integer):
-        raise ValueError("Tokens must be whole numbers")
+    try:
+        tokens = np.load(path, allow_pickle=False).ravel() if path.suffix == ".npy" else np.array([int(t) for t in path.read_text().split()], dtype=np.int64)
+        if not np.issubdtype(tokens.dtype, np.integer):
+            raise ValueError
+    except ValueError:
+        raise ValueError(f"{path} must hold whole numbers, as a .npy array or as text with spaces between them") from None
     if len(tokens) < TOKENS:
         raise ValueError(f"{SPEC} needs {TOKENS:,} tokens, and this signal has {len(tokens):,}. Its threshold doesn't hold for shorter ones")
     return tokens[:TOKENS].reshape(CHUNKS, LENGTH).astype(np.int64)
