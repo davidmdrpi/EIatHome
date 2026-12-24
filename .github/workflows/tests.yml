@@ -46,6 +46,9 @@ jobs:
       - run: python -m tracks.llm.session_bench verify
       # The same for the fresh cohort, sessions-v1 (its split pinned before anything trained on it).
       - run: python -m tracks.llm.session_bench verify --benchmark v1
+      # The count-based baseline on both, recomputed and compared with the published arms.
+      - run: python -m unittest discover -s tests -p 'test_llm_counts.py' -v
+      - run: python -m tracks.llm.count_baseline verify
       - run: python -m unittest discover -s tests -p 'test_llm_wsp.py' -v
       # The WSP benchmark's published picks: every edit program and query replayed from the cohort, and rescored.
       - run: python -m tracks.llm.wsp_bench verify

@@ -310,11 +310,14 @@ whole session, chronologically. Anchor v4 trains a base on 5 training sessions. 
 then train from it on their own sessions (`--shard-unit session`), and their merges are compared
 with the best worker and with one model on every training session. It publishes the split, the
 whole report and each seed's base and workers ([benchmarks/sessions-v0](benchmarks/sessions-v0)).
+[count_baseline.py](count_baseline.py) scores a count-based mixture on the same splits, the
+reference to beat ([BENCHMARK.md](BENCHMARK.md#the-count-based-baseline)).
 
 ```bash
 python -m tracks.llm.session_bench verify      # the published split, checkpoints and one-shot merges
 python -m tracks.llm.session_bench materialize --output runs/sessions-v0-checkpoints
 python -m tracks.llm.session_bench run --output runs/sessions-bench   # about 5 minutes on a CPU
+python -m tracks.llm.count_baseline verify     # the count-based baseline on v0 and v1, recomputed
 ```
 
 ### Weight-space programming: editing the workers' weights

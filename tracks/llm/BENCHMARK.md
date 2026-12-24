@@ -13,6 +13,11 @@ the next milestone's merge methods start from (weight-space programming among th
 **v1** ([the fresh cohort](#v1-the-fresh-cohort)) runs the same protocol on 120 new sessions,
 drawn after the merge methods it scores were frozen. Its first scores are below.
 
+**Read both against counting.** A [count-based baseline](#the-count-based-baseline), added after
+these results were published, scores better than every arm on v0 and level with the merges on v1.
+So neither version shows clearly yet that trained transformers predict new sessions better than
+counts of what the tokens did before.
+
 ## Summary
 
 Bits per token on the 7 test sessions (lower is better): the mean over seeds 42, 43 and 44.
@@ -22,6 +27,7 @@ Bits per token on the 7 test sessions (lower is better): the mean over seeds 42,
 | θ₀, untrained | 5.33 | 5.70 | 5.39 |
 | token frequencies (unigram), fitted on the training sessions | 2.090 | 3.92 | 2.422 |
 | first-order Markov chain, fitted on the training sessions | 1.488 | 3.06 | 1.612 |
+| *[count-based mixture](#the-count-based-baseline), fitted on the training sessions (added later)* | *1.216* | *2.27* | *1.267* |
 | base (shard 1, 5 sessions) | 1.665 | 3.46 | 1.745 |
 | one worker (a volunteer's 4–5 new sessions, from the base): mean of 4 | 1.558 | 3.17 | 1.687 |
 | best worker, chosen on validation | **1.344** | **2.42** | 1.558 |
@@ -84,6 +90,7 @@ weighted by its shard's training targets (here 0.277, 0.189, 0.264 and 0.270 for
 | θ₀, untrained | 5.302 | 5.470 | 5.107 | 5.276 | |
 | token frequencies (unigram), fitted on the training sessions | 1.837 | 2.148 | 1.475 | 2.109 | |
 | first-order Markov chain, fitted on the training sessions | 1.245 | 1.456 | 0.999 | 1.424 | |
+| *[count-based mixture](#the-count-based-baseline), fitted on the training sessions (added later)* | *1.104* | *1.305* | *0.870* | *1.270* | |
 | base (shard 1, 9 sessions) | 1.296 | 1.457 | 1.109 | 1.530 | |
 | one worker (a volunteer's 8 or 9 new sessions, from the base): mean of 4 | 1.172 | 1.418 | 0.885 | 1.375 | |
 | best worker, chosen on validation | 1.170 | 1.436 | 0.860 | 1.361 | — |
@@ -145,6 +152,48 @@ Contributions are the same 110 KB float32 deltas as v0's. The whole run took 8.5
 **What v1 is for.** Scoring every WSP arm once ([WSP_RESULTS.md](WSP_RESULTS.md#whats-next-the-fresh-cohort)),
 the LLM editor included, with the protocol pinned before the draw. That run waits for the
 experimenter's API key. Until it's published, v1's WSP scores are unseen too.
+
+## The count-based baseline
+
+`signal-lm-counts/v0` ([count_baseline.py](count_baseline.py)) asks how much of these scores needs
+a trained network at all. The two baselines above treat tokens as arbitrary symbols. This one
+uses what they mean (0 is a dark frame, 1 to 32 are channel bins in order of frequency). It's a
+fixed weighted average of six predictions that anyone can count: uniform, token frequencies, token
+pairs, how far a signal moves per frame, what already appeared in the slice, and the last two
+frames' motion continued. The weights are fitted on the training sessions only, each predicted
+from counts of the others. Validation chooses nothing, there's no seed, and it takes about a second.
+
+| Published arm (mean over seeds) | v0 test | Counts better on | v1 test | Counts better on |
+|---|---:|---:|---:|---:|
+| **count-based mixture** | **1.216** | | **1.104** | |
+| best worker, chosen on validation | 1.344 | 4 of 7 sessions | 1.170 | 7 of 15 sessions |
+| one-shot plain average | 1.500 | 5 of 7 | 1.120 | 7 of 15 |
+| 10 rounds of plain averaging | 1.358 | 4 of 7 | 1.107 | 7 of 15 |
+| one model on all training sessions, from θ₀ | 1.338 | 4 of 7 | 1.092 | 6 of 15 |
+
+- **It uses every training session**, so the full-data model and the merges are the fair
+  comparison. A single worker saw only its own shard and the base's.
+- **On v0 it scores better than every arm**, by 0.11 bits or more, but on only 4 or 5 of the 7
+  sessions.
+- **On v1 it's level with the merges.** Its small lead over them comes from the one-slice session every
+  model does badly on (5.25 bits against 6.3 to 7.2). Without that session it scores 1.039, against
+  1.032 for the one-shot average, 1.021 for ten rounds and 1.010 for the full-data model.
+- **What the merge results still show.** The comparisons between arms are unchanged: on v1, every
+  merge beats the worker chosen on validation. What they don't show is that merging, or the
+  transformer, finds structure that counting misses. An arm has to beat 1.104 clearly for that.
+- **Most of its weight is on recency** (0.46 on v0, 0.43 on v1) **and token pairs** (0.28 and 0.36):
+  a signal mostly stays where it was.
+
+**It's post hoc.** It was added in December 2026 by someone who had read both versions' test
+scores, and it was scored on both test sets. Six simpler models (n-grams with 1 to 3 tokens of
+context, with and without the movement predictor) were scored on both first, and did worse:
+1.362 to 1.388 on v0 and 1.145 to 1.263 on v1. Only one version of the mixture was scored. So it's a reference
+to read the arms against, not a result on unseen sessions. Its settings are now frozen, and nothing
+in the benchmarks' protocols, reports or checkpoints changed.
+
+```bash
+python -m tracks.llm.count_baseline verify   # recomputes benchmarks/counts-v0/report.json
+```
 
 ## The data and the split
 

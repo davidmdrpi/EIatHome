@@ -42,9 +42,13 @@ independent sessions scored three times, not 21 independent observations.
 | 10 rounds, average + DiLoCo | 1.550 | 1.385 | 2.92 | | |
 | one model on all 23 training sessions, from the base | 1.510 | **1.329** | 2.53 | | |
 | first-order Markov chain fitted on the training sessions | 1.612 | 1.488 | 3.06 | | |
+| *[count-based mixture](BENCHMARK.md#the-count-based-baseline), added after these results* | *1.267* | *1.216* | *2.27* | | |
 
 **What it shows: nothing beats the best worker on new sessions yet.**
 
+- **A count-based mixture does better than every arm here.** It was added later, with these test
+  scores already read, and it isn't an arm: it makes no weight edits. It fits on all 23 training
+  sessions, as the full-data model does.
 - **Validation gains didn't hold on test.** Coordinate search and the specialist bank both beat
   the best worker on validation, by 0.005 and 0.024 bits. Both lost on test, by 0.020 and 0.013,
   and both did worse on 5 of the 7 test sessions, on every seed. With 7 validation sessions, a gain of a few
@@ -209,6 +213,11 @@ comparison scores a frozen protocol on sessions nobody has looked at, once:
 
    Publish what it shows, better or worse. The controls aren't scored on v1 before then, so all
    arms are scored together, once.
+
+   Read every arm against the [count-based mixture](BENCHMARK.md#the-count-based-baseline) too,
+   which scores 1.104 on v1. It was added before this run and outside the protocol, whose pin is
+   unchanged. An editor that beats the merges but not this reference has found a better merge, not
+   structure that counting misses.
 
 ## Not done here
 
