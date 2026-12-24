@@ -1,14 +1,14 @@
 """Synthetic token streams for the lesson test: lessons, drills, and signals that teach nothing.
 
 A signal is CHUNKS chunks of LENGTH tokens, each a number below VOCAB. Most change over STAGES equal
-stages, or smoothly from the first chunk to the last. Only the order of the chunks is ever changed,
-never what's inside one, so a signal is the same material in every order it's played.
+stages, or smoothly from the first chunk to the last. Playing a signal backwards reverses the order
+of its chunks, never what's inside one.
 
 - **Lessons** ask for a skill that grows a step at a time: the parity of k bits, then of k + 1.
 - **Drills** also go from easy to hard, but the hard part contains the easy one, so nothing is lost
-  by meeting it first.
+  by going straight to it.
 - **Controls** teach nothing. Some don't change, some change without getting harder, and some get
-  harder or simpler as natural signals do. Each is also scored played backwards.
+  harder or simpler as natural signals do. Each is also played backwards.
 
 `HELD_OUT` kinds were written before the test's rule was frozen, and first run after it.
 """
@@ -69,6 +69,10 @@ def _climbing(values, answer):
 
 def _recite(digits):
     return np.concatenate([digits, np.full((*digits.shape[:-1], 1), 11)], axis=-1)
+
+
+def _recite_backwards(digits):
+    return _recite(digits[..., ::-1])
 
 
 def _brackets(rng):
@@ -157,12 +161,32 @@ def _bursting(rng):
     return np.where(np.arange(LENGTH) < start, rng.integers(2, size=signal.shape), signal)
 
 
+def _echoing(rng):
+    """Noise that repeats itself after a lag that grows from 1 frame to 8, seven times in ten."""
+    def make(r, s, n):
+        x, echo = r.integers(VOCAB, size=(n, LENGTH)), r.random((n, LENGTH)) < 0.7
+        for t in range(s + 1, LENGTH):
+            x[:, t] = np.where(echo[:, t], x[:, t - s - 1], x[:, t])
+        return x
+    return _stages(make, rng)
+
+
+def _wave(rng, period, height):
+    """A sine wave in noise, its period in frames and its height in tokens given per chunk."""
+    phase = rng.random((CHUNKS, 1)) + np.arange(LENGTH) / period[:, None]
+    level = 7.5 + height[:, None] * np.sin(2 * np.pi * phase) + rng.normal(scale=0.7, size=phase.shape)
+    return np.clip(np.rint(level), 0, VOCAB - 1).astype(np.int64)
+
+
 LESSONS = {
     "parity": _climbing(2, lambda d: d.sum(-1, keepdims=True) % 2),
     "recital": _climbing(10, _recite),
     "running sum": _climbing(10, lambda d: d.sum(-1, keepdims=True) % 10),
     "largest digit": _climbing(10, lambda d: d.max(-1, keepdims=True)),
     "brackets": _brackets,
+    "backward recital": _climbing(10, _recite_backwards),
+    "sum of threes": _climbing(3, lambda d: d.sum(-1, keepdims=True) % 3),
+    "tally": _climbing(4, lambda d: (d == 0).sum(-1, keepdims=True)),
 }
 DRILLS = {"sums": _sums, "repeating": _repeating}
 CONTROLS = {
@@ -176,11 +200,16 @@ CONTROLS = {
     "wandering": _wandering,
     "cycling": lambda rng: _blend(rng, (1 - np.cos(3 * np.pi * _TIME)) / 2),
     "bursting": _bursting,
+    "echoing": _echoing,
+    "swelling": lambda rng: _wave(rng, np.full(CHUNKS, 12.0), 7 * _TIME),
+    "chirping": lambda rng: _wave(rng, 32 - 28 * _TIME, np.full(CHUNKS, 6.0)),
 }
-HELD_OUT = ("largest digit", "brackets", "wandering", "cycling", "bursting")
+HELD_OUT = ("backward recital", "sum of threes", "tally", "echoing", "swelling", "chirping")
 KINDS = {**LESSONS, **DRILLS, **CONTROLS}
 
 
-def generate(kind, seed):
-    """The signal `kind` with this seed: (CHUNKS, LENGTH) tokens."""
-    return KINDS[kind](np.random.default_rng([seed, list(KINDS).index(kind)])).astype(np.int64)
+def generate(kind, seed, backwards=False):
+    """The signal `kind` with this seed: (CHUNKS, LENGTH) tokens. Seeded by the kind's name, so new
+    kinds don't change the others."""
+    chunks = KINDS[kind](np.random.default_rng([seed, *kind.encode()])).astype(np.int64)
+    return chunks[::-1].copy() if backwards else chunks
