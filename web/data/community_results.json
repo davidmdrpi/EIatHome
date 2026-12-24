@@ -1,5 +1,413 @@
 {
   "format": "eiathome-community-results",
   "version": 1,
-  "results": []
+  "results": [
+    {
+      "issue": 18,
+      "submitted_by": "davidmdrpi",
+      "submitted_at": "2026-10-28T07:24:03Z",
+      "card_sha256": "f5bb2982b5c7390cde82b6b79845c3db3426788f471963bdf994883a80910466",
+      "card": {
+        "format": "eiathome-result",
+        "version": 4,
+        "spec": "track-a/v0",
+        "unit": 5548,
+        "config": {
+          "spec": "track-a/v0",
+          "unit": 5548,
+          "seed": 5548,
+          "target": "tone",
+          "mixNoise": true,
+          "shuffle": false,
+          "hidden": 32,
+          "epochs": 12,
+          "nTrain": 1200,
+          "batch": 64,
+          "lr": 0.003,
+          "rosettaCorpus": "en-gettysburg-bliss+us-preamble/v1"
+        },
+        "app": "0.3.0",
+        "tfjs": "4.22.0",
+        "backend": "wasm",
+        "parameters": 11424,
+        "families": [
+          "voyager",
+          "offsource",
+          "tone",
+          "pulsed",
+          "sweep",
+          "rosetta",
+          "randfsk",
+          "noise"
+        ],
+        "inputs": {
+          "rosetta_corpus": {
+            "id": "en-gettysburg-bliss+us-preamble/v1",
+            "sha256": "e2369a7f60ca396a402206a1f9b8d5d8bf2c375069debcc8527422552cc8e854"
+          },
+          "slices": {
+            "dataset_id": "191562168ed20de0a627c183cbc5011e865541b8db286d194f843d7bfa98d4c1",
+            "slices": [
+              "voyager1-59046-80354-off-sideband-2",
+              "voyager1-59046-81628-off-sideband-2",
+              "voyager1-59046-80989-off-sideband-2",
+              "voyager1-59046-81310-sideband-1",
+              "voyager1-59046-80672-sideband-2",
+              "voyager1-59046-80036-carrier",
+              "voyager1-59046-80354-off-carrier",
+              "voyager1-59046-80989-off-sideband-1",
+              "voyager1-59046-80672-sideband-1",
+              "voyager1-59046-80672-carrier",
+              "voyager1-59046-81628-off-carrier",
+              "voyager1-59046-81310-sideband-2",
+              "voyager1-57650-67573-sideband-1",
+              "voyager1-59046-81310-carrier",
+              "voyager1-57650-67573-carrier",
+              "voyager1-59046-80989-off-carrier",
+              "voyager1-57650-67573-sideband-2",
+              "voyager1-59046-80036-sideband-2",
+              "voyager1-59046-80354-off-sideband-1",
+              "voyager1-59046-81628-off-sideband-1",
+              "voyager1-59046-80036-sideband-1"
+            ]
+          }
+        },
+        "started": "2026-10-28T07:23:44.660Z",
+        "seconds": 6.1,
+        "metrics": {
+          "prediction_gain": {
+            "voyager": {
+              "persistence": -0.0039,
+              "linear": 0.3025,
+              "gru": 0.4446
+            },
+            "offsource": {
+              "persistence": -0.9596,
+              "linear": -0.0364,
+              "gru": -0.0009
+            },
+            "tone": {
+              "persistence": -0.2682,
+              "linear": 0.2579,
+              "gru": 0.429
+            },
+            "pulsed": {
+              "persistence": -0.6566,
+              "linear": 0.0115,
+              "gru": 0.0223
+            },
+            "sweep": {
+              "persistence": -1.1271,
+              "linear": -0.3594,
+              "gru": -0.2938
+            },
+            "rosetta": {
+              "persistence": -1.0213,
+              "linear": -0.1266,
+              "gru": -0.1632
+            },
+            "randfsk": {
+              "persistence": -0.9893,
+              "linear": -0.1252,
+              "gru": -0.1418
+            },
+            "noise": {
+              "persistence": -0.951,
+              "linear": -0.0316,
+              "gru": 0.0029
+            }
+          },
+          "gru_gain_frames_shuffled": {
+            "voyager": -0.1572,
+            "offsource": 0.0064,
+            "tone": -0.163,
+            "pulsed": -0.1203,
+            "sweep": -0.1875,
+            "rosetta": -0.1042,
+            "randfsk": -0.1337,
+            "noise": 0.0002
+          },
+          "final_train_loss": 0.7221,
+          "drift_probe": {
+            "r2_synthetic": 0.6829,
+            "mae_hz_per_s_synthetic": 0.1407,
+            "untrained_r2_synthetic": 0.6839,
+            "untrained_mae_hz_per_s_synthetic": 0.1336,
+            "voyager": [
+              {
+                "group": "sideband",
+                "measured_hz_per_s": -0.3921,
+                "readout_hz_per_s": -0.1243,
+                "readout_sd": 0.1607,
+                "untrained_readout_hz_per_s": -0.059
+              },
+              {
+                "group": "carrier",
+                "measured_hz_per_s": -0.3924,
+                "readout_hz_per_s": -0.6023,
+                "readout_sd": 0.15,
+                "untrained_readout_hz_per_s": -0.6307
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "issue": 27,
+      "submitted_by": "davidmdrpi",
+      "submitted_at": "2026-10-31T06:30:47Z",
+      "card_sha256": "5e9eee0830123133aa45d2c8642f061a8a7b074ab724dedb91784a49adaaa7c5",
+      "card": {
+        "format": "eiathome-result",
+        "version": 4,
+        "spec": "track-a/v0",
+        "unit": 9665,
+        "config": {
+          "spec": "track-a/v0",
+          "unit": 9665,
+          "seed": 9665,
+          "target": "tone",
+          "mixNoise": true,
+          "shuffle": false,
+          "hidden": 64,
+          "epochs": 12,
+          "nTrain": 1200,
+          "batch": 64,
+          "lr": 0.003,
+          "rosettaCorpus": "en-gettysburg-bliss+us-preamble/v1"
+        },
+        "app": "0.4.0",
+        "tfjs": "4.22.0",
+        "backend": "wasm",
+        "parameters": 28928,
+        "families": [
+          "voyager",
+          "offsource",
+          "tone",
+          "pulsed",
+          "sweep",
+          "rosetta",
+          "randfsk",
+          "noise"
+        ],
+        "inputs": {
+          "rosetta_corpus": {
+            "id": "en-gettysburg-bliss+us-preamble/v1",
+            "sha256": "e2369a7f60ca396a402206a1f9b8d5d8bf2c375069debcc8527422552cc8e854"
+          },
+          "slices": {
+            "dataset_id": "191562168ed20de0a627c183cbc5011e865541b8db286d194f843d7bfa98d4c1",
+            "slices": [
+              "voyager1-59046-80354-off-sideband-2",
+              "voyager1-59046-81628-off-sideband-2",
+              "voyager1-59046-80989-off-sideband-2",
+              "voyager1-59046-81310-sideband-1",
+              "voyager1-59046-80672-sideband-2",
+              "voyager1-59046-80036-carrier",
+              "voyager1-59046-80354-off-carrier",
+              "voyager1-59046-80989-off-sideband-1",
+              "voyager1-59046-80672-sideband-1",
+              "voyager1-59046-80672-carrier",
+              "voyager1-59046-81628-off-carrier",
+              "voyager1-59046-81310-sideband-2",
+              "voyager1-57650-67573-sideband-1",
+              "voyager1-59046-81310-carrier",
+              "voyager1-57650-67573-carrier",
+              "voyager1-59046-80989-off-carrier",
+              "voyager1-57650-67573-sideband-2",
+              "voyager1-59046-80036-sideband-2",
+              "voyager1-59046-80354-off-sideband-1",
+              "voyager1-59046-81628-off-sideband-1",
+              "voyager1-59046-80036-sideband-1"
+            ]
+          }
+        },
+        "started": "2026-10-31T06:30:20.937Z",
+        "seconds": 11.6,
+        "metrics": {
+          "prediction_gain": {
+            "voyager": {
+              "persistence": -0.0316,
+              "linear": 0.3328,
+              "gru": 0.5387
+            },
+            "offsource": {
+              "persistence": -0.9847,
+              "linear": -0.0379,
+              "gru": -0.008
+            },
+            "tone": {
+              "persistence": -0.4876,
+              "linear": 0.1808,
+              "gru": 0.4264
+            },
+            "pulsed": {
+              "persistence": -0.6454,
+              "linear": 0.0286,
+              "gru": 0.0354
+            },
+            "sweep": {
+              "persistence": -1.1652,
+              "linear": -0.3671,
+              "gru": -0.3739
+            },
+            "rosetta": {
+              "persistence": -1.01,
+              "linear": -0.1213,
+              "gru": -0.161
+            },
+            "randfsk": {
+              "persistence": -0.9749,
+              "linear": -0.1187,
+              "gru": -0.1454
+            },
+            "noise": {
+              "persistence": -0.9524,
+              "linear": -0.0316,
+              "gru": 0.0011
+            }
+          },
+          "gru_gain_frames_shuffled": {
+            "voyager": -0.2008,
+            "offsource": -0.0043,
+            "tone": -0.1599,
+            "pulsed": -0.1171,
+            "sweep": -0.2231,
+            "rosetta": -0.124,
+            "randfsk": -0.148,
+            "noise": 0.0002
+          },
+          "final_train_loss": 0.6602,
+          "drift_probe": {
+            "r2_synthetic": 0.8042,
+            "mae_hz_per_s_synthetic": 0.1132,
+            "untrained_r2_synthetic": 0.7542,
+            "untrained_mae_hz_per_s_synthetic": 0.1364,
+            "voyager": [
+              {
+                "group": "sideband",
+                "measured_hz_per_s": -0.3935,
+                "readout_hz_per_s": -0.2396,
+                "readout_sd": 0.28,
+                "untrained_readout_hz_per_s": -0.0939
+              },
+              {
+                "group": "carrier",
+                "measured_hz_per_s": -0.3932,
+                "readout_hz_per_s": -0.5645,
+                "readout_sd": 0.0772,
+                "untrained_readout_hz_per_s": -0.7554
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "issue": 28,
+      "submitted_by": "davidmdrpi",
+      "submitted_at": "2026-10-31T06:31:57Z",
+      "card_sha256": "a63a3c1c1438bb2318b4c85d52cf996a16654349071e3c58f3a1cc0facd77935",
+      "card": {
+        "format": "eiathome-result",
+        "version": 1,
+        "spec": "trackb-merge/v0",
+        "unit": 6078,
+        "config": {
+          "spec": "trackb-merge/v0",
+          "unit": 6078,
+          "anchor": "token-anchor/v1",
+          "family": "rosetta",
+          "data_seed": 1464965296,
+          "seeds": [
+            387236755,
+            370459136,
+            420791993,
+            404014374
+          ],
+          "epochs": 20,
+          "dare": {
+            "method": "random",
+            "p": 0.9
+          },
+          "ties_keep": 0.2
+        },
+        "inputs": {
+          "rosetta_corpus": {
+            "id": "en-gettysburg-bliss+us-preamble/v1",
+            "sha256": "e2369a7f60ca396a402206a1f9b8d5d8bf2c375069debcc8527422552cc8e854"
+          },
+          "anchor": {
+            "id": "token-anchor/v1",
+            "theta0_sha256": "d3db8ed5daa3234df2c78001a670debb8fad0aad35ba204bd7ca7a566776273e"
+          }
+        },
+        "backend": "wasm",
+        "tfjs": "4.22.0",
+        "app": "0.4.0",
+        "parameters": 6325,
+        "seconds": 10.6,
+        "started": "2026-10-31T06:31:05.870Z",
+        "targets": {
+          "train": 2511,
+          "validation": 367,
+          "test": 719
+        },
+        "best_epochs": [
+          20,
+          20,
+          20,
+          15
+        ],
+        "best_seed": 0,
+        "payload_bytes": [
+          1414,
+          1324,
+          1374,
+          1392
+        ],
+        "metrics": {
+          "test_bits": {
+            "theta0": 5.7149,
+            "unigram": 3.3338,
+            "seeds": [
+              2.2993,
+              2.3021,
+              2.296,
+              2.3166
+            ],
+            "average": 2.2967,
+            "dare_average": 4.0383,
+            "ties": 3.6212,
+            "dare_ties": 62.0834
+          },
+          "validation_bits": {
+            "seeds": [
+              1.9753,
+              1.9808,
+              1.9834,
+              1.9772
+            ],
+            "average": 1.9754,
+            "dare_average": 3.7049,
+            "ties": 3.3374,
+            "dare_ties": 57.8172
+          },
+          "sparsity": {
+            "dare_kept": 0.1021,
+            "average": 0.9409,
+            "dare_average": 0.3265,
+            "ties": 0.2749,
+            "dare_ties": 0.3265
+          },
+          "signs": {
+            "agree": 0.8568,
+            "ties_conflicts": 0.001,
+            "cosine": 0.9482
+          }
+        }
+      }
+    }
+  ]
 }
