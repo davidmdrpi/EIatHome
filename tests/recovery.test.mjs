@@ -185,6 +185,7 @@ test('cards that would not reproduce are rejected, by their form or by recomputa
     return c;
   };
   assert.match(validateCard(tampered((c) => (c.config.per_cell = 20))).join(' '), /config/);
+  assert.match(validateCard(tampered((c) => (c.extra = {}))).join(' '), /fields its spec doesn't define/);
   assert.match(validateCard(tampered((c) => (c.config.thresholds.dedoppler['0.01'] = 4))).join(' '), /config/);
   assert.match(validateCard(tampered((c) => (c.inputs.windows_sha256 = '0'.repeat(64)))).join(' '), /background windows/);
   assert.match(validateCard(tampered((c) => (c.results.recovery.energy['0.01'].fsk[2] = 19))).join(' '), /recovery/);

@@ -36,10 +36,11 @@ export const submissionText = (card) => JSON.stringify(card);
 
 // A link that opens a new result issue in repo, with the card's submission text in the body.
 // prefilled is false when that's too long for a link: the body then has an empty json block to
-// paste the submission text into.
+// paste the submission text into. It applies no label: ingestion finds result issues by title,
+// and labels them itself once they're recorded or rejected (tools/ingest_issues.mjs).
 export function issueLink(card, repo) {
   const title = `Work unit result: ${card.spec} #${card.unit}`;
-  const link = (body) => `${repo}/issues/new?${new URLSearchParams({ title, body, labels: 'work-unit' })}`;
+  const link = (body) => `${repo}/issues/new?${new URLSearchParams({ title, body })}`;
   const url = link(`${ISSUE_INTRO}\n\n\`\`\`json\n${submissionText(card)}\n\`\`\`\n`);
   return url.length <= MAX_ISSUE_URL ? { url, prefilled: true } : { url: link(PASTE_BODY), prefilled: false };
 }
