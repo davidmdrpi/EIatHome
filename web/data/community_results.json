@@ -303,6 +303,111 @@
           }
         }
       }
+    },
+    {
+      "issue": 28,
+      "submitted_by": "davidmdrpi",
+      "submitted_at": "2026-10-31T06:31:57Z",
+      "card_sha256": "a63a3c1c1438bb2318b4c85d52cf996a16654349071e3c58f3a1cc0facd77935",
+      "card": {
+        "format": "eiathome-result",
+        "version": 1,
+        "spec": "trackb-merge/v0",
+        "unit": 6078,
+        "config": {
+          "spec": "trackb-merge/v0",
+          "unit": 6078,
+          "anchor": "token-anchor/v1",
+          "family": "rosetta",
+          "data_seed": 1464965296,
+          "seeds": [
+            387236755,
+            370459136,
+            420791993,
+            404014374
+          ],
+          "epochs": 20,
+          "dare": {
+            "method": "random",
+            "p": 0.9
+          },
+          "ties_keep": 0.2
+        },
+        "inputs": {
+          "rosetta_corpus": {
+            "id": "en-gettysburg-bliss+us-preamble/v1",
+            "sha256": "e2369a7f60ca396a402206a1f9b8d5d8bf2c375069debcc8527422552cc8e854"
+          },
+          "anchor": {
+            "id": "token-anchor/v1",
+            "theta0_sha256": "d3db8ed5daa3234df2c78001a670debb8fad0aad35ba204bd7ca7a566776273e"
+          }
+        },
+        "backend": "wasm",
+        "tfjs": "4.22.0",
+        "app": "0.4.0",
+        "parameters": 6325,
+        "seconds": 10.6,
+        "started": "2026-10-31T06:31:05.870Z",
+        "targets": {
+          "train": 2511,
+          "validation": 367,
+          "test": 719
+        },
+        "best_epochs": [
+          20,
+          20,
+          20,
+          15
+        ],
+        "best_seed": 0,
+        "payload_bytes": [
+          1414,
+          1324,
+          1374,
+          1392
+        ],
+        "metrics": {
+          "test_bits": {
+            "theta0": 5.7149,
+            "unigram": 3.3338,
+            "seeds": [
+              2.2993,
+              2.3021,
+              2.296,
+              2.3166
+            ],
+            "average": 2.2967,
+            "dare_average": 4.0383,
+            "ties": 3.6212,
+            "dare_ties": 62.0834
+          },
+          "validation_bits": {
+            "seeds": [
+              1.9753,
+              1.9808,
+              1.9834,
+              1.9772
+            ],
+            "average": 1.9754,
+            "dare_average": 3.7049,
+            "ties": 3.3374,
+            "dare_ties": 57.8172
+          },
+          "sparsity": {
+            "dare_kept": 0.1021,
+            "average": 0.9409,
+            "dare_average": 0.3265,
+            "ties": 0.2749,
+            "dare_ties": 0.3265
+          },
+          "signs": {
+            "agree": 0.8568,
+            "ties_conflicts": 0.001,
+            "cosine": 0.9482
+          }
+        }
+      }
     }
   ]
 }
