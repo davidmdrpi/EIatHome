@@ -747,8 +747,8 @@ function renderTokenModel() {
   const tableRows = STREAMS.filter((s) => m.results[s.id]).map((s) => [
     s.name,
     fmt(m.results[s.id].bits),
-    fmt(r.crossEntropy[s.id][3].bits),
-    fmt(r.crossEntropy[s.id][0].bits),
+    fmt(r.streamCrossEntropy[s.id][3].bits), // on the draw this model trained on
+    fmt(r.streamCrossEntropy[s.id][0].bits),
     m.results[s.id].targets.toLocaleString(),
     `${m.results[s.id].bestEpoch} of ${m.epochs}`,
   ]);

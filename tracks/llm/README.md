@@ -358,8 +358,10 @@ python -m tracks.llm.pilot verify                         # replay the ledger
    becomes the nearest centroid's integer token. Validation/test cannot alter the vocabulary.
 3. Train three transformers with identical architecture, initialization and optimizer settings:
    real order, independently shuffled order within each slice, and Markov-1 sequences of the
-   same lengths. The Markov generator is fitted exclusively to real training transitions, with
-   fixed add-one smoothing; it never uses validation/test transitions. These are statistical
+   same lengths. The Markov generator (`surrogates.py`) counts real training transitions only
+   and backs off to the token frequencies; validation only chooses how much, and test is never
+   used. (Runs before December 2026 used fixed add-one smoothing, which lost most of the pair
+   structure.) These are statistical
    controls, not alternative physical observations.
 4. Minimize categorical next-token cross-entropy using an explicit causal attention mask,
    AdamW, gradient clipping, and validation early stopping. Chunk each slice independently.

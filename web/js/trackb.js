@@ -280,16 +280,24 @@ export function shuffleWithin(segments, rng) {
   });
 }
 
-// S2: a first-order Markov chain with add-one smoothing, fitted to training segments only. It
-// keeps pair statistics and nothing longer.
-export function fitMarkov(segments, k) {
-  const unigram = new Float64Array(k).fill(1);
-  const transitions = new Float64Array(k * k).fill(1);
-  for (const tokens of segments) {
-    for (let i = 0; i < tokens.length; i++) {
-      unigram[tokens[i]]++;
-      if (i + 1 < tokens.length) transitions[tokens[i] * k + tokens[i + 1]]++;
-    }
+// S2: a first-order Markov chain that keeps pair statistics and nothing longer. Its transitions
+// are the n-gram model's own predictions from one token of context: counts from the training
+// split, smoothed by backing off to the token frequencies as much as the validation split
+// supports. So the chain has the pair structure that model can find in the real stream, and a
+// stream with only pair structure scores the same as its surrogate.
+// Smoothing every pair by one count instead doesn't do that. When most pairs are never seen
+// (k * k cells against a few hundred tokens), it mixes in so much uniform noise that even a
+// stream that is a Markov-1 chain scores far below its surrogate.
+export function fitMarkov(splits, k) {
+  const { betas, tables } = fitNgram(splits, k, 1);
+  const count = (map, key) => map.get(key) ?? 0;
+  const unigram = new Float64Array(k);
+  const transitions = new Float64Array(k * k);
+  for (let j = 0; j < k; j++) unigram[j] = (count(tables[0].joint, j) + betas[0] / k) / (count(tables[0].context, 0) + betas[0]);
+  // The n-gram model scores one token of context with its own smoothing of the frequencies.
+  const base = (j) => (count(tables[0].joint, j) + betas[1] / k) / (count(tables[0].context, 0) + betas[1]);
+  for (let a = 0; a < k; a++) {
+    for (let j = 0; j < k; j++) transitions[a * k + j] = (count(tables[1].joint, a * k + j) + betas[1] * base(j)) / (count(tables[1].context, a) + betas[1]);
   }
   return { k, unigram, transitions };
 }
@@ -327,6 +335,15 @@ export async function compressedBitsPerToken(segments) {
   return bits / tokens;
 }
 
+// A surrogate is random, and on a small test split one draw can land a few tenths of a bit from the
+// next. So a surrogate's scores are means over draws, enough of them to score SURROGATE_TARGETS test
+// tokens in all, up to MAX_DRAWS.
+const SURROGATE_TARGETS = 2000;
+const MAX_DRAWS = 10;
+export const surrogateDraws = (targets) => Math.min(MAX_DRAWS, Math.max(1, Math.ceil(SURROGATE_TARGETS / Math.max(1, targets))));
+
+const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
+
 const MAX_LAG = 24;
 
 // How a control family's frames fall on this family's codebook: its commonest token, the share
@@ -360,26 +377,36 @@ export function controlProfile(controlSegments, trainSegments, centroids, k, dim
 // use instead of fitting k-means (see tokenize).
 // probe: one more segment of frames (the Live Lab's sample), tokenized with the same codebook
 // and scored by the same n-gram model as the control.
+// `streams` holds one draw of each surrogate, which the token model trains on, and
+// `streamCrossEntropy` that draw's own n-gram scores. `entropy`, `crossEntropy` and `compression`
+// are means over `draws` draws.
 export async function analyzeSplits(frameSplits, { k, dim, rng, control = [], tokenizer = null, probe = null }) {
   const encoded = tokenize(frameSplits, k, dim, rng, probe ? [...control, probe] : control, tokenizer);
   const { centroids, tokens } = encoded;
   const extra = probe ? encoded.extra.slice(0, -1) : encoded.extra;
   const probeTokens = probe ? encoded.extra.at(-1) : null;
   const fitted = extra.length || probe ? fitNgram(tokens, k) : null;
-  const chain = fitMarkov(tokens.train, k);
-  const streams = {
-    real: tokens,
-    shuffled: mapSplits(tokens, (segments) => shuffleWithin(segments, rng)),
-    markov: mapSplits(tokens, (segments) => sampleMarkov(chain, segments.map((s) => s.length), rng)),
+  const chain = fitMarkov(tokens, k);
+  const surrogates = {
+    shuffled: () => mapSplits(tokens, (segments) => shuffleWithin(segments, rng)),
+    markov: () => mapSplits(tokens, (segments) => sampleMarkov(chain, segments.map((s) => s.length), rng)),
   };
+  const streams = { real: tokens, shuffled: surrogates.shuffled(), markov: surrogates.markov() };
+  const draws = surrogateDraws(targetCount(tokens.test));
   const pooled = (stream) => SPLITS.flatMap((name) => stream[name]);
   const entropy = {};
   const crossEntropy = {};
+  const streamCrossEntropy = {};
   const compression = {};
   for (const [name, stream] of Object.entries(streams)) {
-    entropy[name] = conditionalEntropies(pooled(stream), k);
-    crossEntropy[name] = heldOutCrossEntropy(stream, k);
-    compression[name] = await compressedBitsPerToken(pooled(stream));
+    const drawn = [stream, ...Array.from({ length: name === 'real' ? 0 : draws - 1 }, () => surrogates[name]())];
+    const plugIn = drawn.map((s) => conditionalEntropies(pooled(s), k));
+    const heldOut = drawn.map((s) => heldOutCrossEntropy(s, k));
+    entropy[name] = plugIn[0].map(({ n }, i) => ({ n, h: mean(plugIn.map((e) => e[i].h)), reliable: plugIn.every((e) => e[i].reliable) }));
+    [streamCrossEntropy[name]] = heldOut;
+    // A mean over draws has no one smoothing to report.
+    crossEntropy[name] = name === 'real' ? heldOut[0] : heldOut[0].map(({ context, targets }, i) => ({ context, targets, bits: mean(heldOut.map((e) => e[i].bits)) }));
+    compression[name] = mean(await Promise.all(drawn.map((s) => compressedBitsPerToken(pooled(s)))));
   }
   const all = pooled(tokens);
   const longest = Math.max(...all.map((s) => s.length));
@@ -392,6 +419,8 @@ export async function analyzeSplits(frameSplits, { k, dim, rng, control = [], to
     used: new Set(all.flatMap((s) => [...s])).size,
     entropy,
     crossEntropy,
+    streamCrossEntropy,
+    draws,
     compression,
     control: extra.length
       ? { segments: extra, targets: targetCount(extra), crossEntropy: ngramBits(fitted, extra), profile: controlProfile(extra, tokens.train, centroids, k, dim) }

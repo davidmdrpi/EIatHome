@@ -188,8 +188,11 @@ anything**, as the Python signal-language-model track does:
 
 The k-means tokenizer is fitted on training frames only. S1 shuffles the tokens within each
 segment (snippet, slice or split), so it isolates order: it keeps each segment's tokens and can
-still dip a little when segments differ in content. S2 is a Markov-1 chain with add-one smoothing
-fitted to training transitions only. The n-gram model and the token model learn from the same
+still dip a little when segments differ in content. S2 is a Markov-1 chain counted on training
+transitions only. It backs off from a pair's count to its token's frequency, as the n-gram model
+does with one token of context, so a stream with only pair structure scores the same as its
+surrogate. The scores shown for S1 and S2 are means over up to 10 draws, enough to score 2,000
+test tokens. The n-gram model and the token model learn from the same
 data, the training split; the validation split only chooses the n-gram's smoothing and the token
 model's epoch. No statistic, n-gram context, token-model window or compressed block crosses a
 segment boundary, and every target after a segment's first token is scored once.
@@ -201,6 +204,14 @@ and Voyager's model gets worse with context on off-source frames (3.19 → 3.95)
 copies of the same few windows on both sides of the split made off-source noise look structured
 (3.90 → 3.22 bits). Each real-data test split has only 45 scored tokens, so small differences are
 noise.
+
+**S2 before app version 0.5.0** gave every pair one extra count instead. With K × K pairs and a few
+hundred training tokens, that mixed in so much uniform noise that the surrogate lost most of the
+pair structure it's meant to keep. On random streams that are Markov-1 chains (2,048 frames in
+snippets of 16), it scored above the real stream by 0.75 bits at K = 16 and 2.1 at K = 32, where
+a fair surrogate scores the same: the present one is within 0.02 on average, and within 0.2 on
+every stream tried (40 for each K). So a gap between real and Markov-1 in earlier results isn't
+evidence of structure beyond pairs.
 
 ## 5. Controls
 

@@ -23,6 +23,10 @@ python -m tracks.llm.train --family offsource --allow-within-session --output ru
 
 Uniform prediction is 4 bits/token. Each variant is evaluated on its own corresponding
 test stream; unigram and Markov baselines are fitted to that variant’s training stream.
+The two `markov` rows used the first surrogate generator, which added one count to every token
+pair and so lost most of the pair structure. The present one ([`surrogates.py`](surrogates.py))
+keeps it, so a rerun gives lower scores on those rows. The other rows and all baselines are
+unchanged.
 The two families fit separate codebooks, so their raw bits/token are not directly comparable.
 The Voyager run predicts signal-frame dynamics better than its baselines and shuffled
 control in this scan holdout. The off-source model does not beat its unigram baseline.

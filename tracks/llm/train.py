@@ -16,6 +16,7 @@ from .merge import Start, check_continuation, lineage, parse_shard, round_start,
 from .model import evaluate, fit, generate, validate_config
 from .moe import load_warm
 from .runtime import atomic_output, require_new_output, training_runtime
+from .surrogates import backoff_markov
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL_DEFAULTS = dict(vocab_size=16, context=15, width=128, layers=4, heads=4, dropout=0.1, position="absolute")
@@ -124,11 +125,11 @@ def _run(args, config, output, anchor=None):
     else:
         tokenizer = Tokenizer.fit([r["frames"] for r in partitions["train"]], args.vocab_size, args.seed)
     streams = {name: [tokenizer.encode(r["frames"]) for r in partitions[name]] for name in SPLITS}
-    probabilities = markov_probabilities(streams["train"], args.vocab_size)
+    probabilities = backoff_markov(streams["train"], streams["validation"], args.vocab_size)
     provenance = {name: [r["entry"] for r in partitions[name]] for name in SPLITS}
     dataset_sha = dataset_digest(records)
     code_sha = digest(b"".join((Path(__file__).parent / name).read_bytes()
-                               for name in ("data.py", "model.py", "train.py", "runtime.py", "anchor.py", "merge.py")))
+                               for name in ("data.py", "model.py", "train.py", "runtime.py", "anchor.py", "merge.py", "surrogates.py")))
     report = {
         "format": "eiathome-signal-lm", "version": 1,
         "evaluation": "independent_sessions" if independent else "within_session_scan_holdout",
