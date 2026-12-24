@@ -392,6 +392,27 @@ class PoolTests(unittest.TestCase):
         self.assertEqual(sum(e["family"] == "blind-window" for e in fewer), 1)
         self.assertEqual(sorted(p.name for p in out.glob("*.bin")), sorted(e["file"] for e in fewer))
 
+    def test_a_recut_that_differs_only_by_rounding_keeps_the_recorded_numbers(self):
+        scans = {"a.0000.h5": self.scan("a.0000.h5", 57800.25, line_at=900)}
+        self.setup_archive(scans, lambda q: [self.archive("a.0000.h5", 57800.25)])
+        target = {"key": "trappist1", "name": "TRAPPIST-1", "queries": [{"target": "TRAPPIST"}], "files": 1, "hits": 1, "blind": 1}
+        out = self.folder / "slices"
+        cut = self.run_pool([target], out=out)
+        index = out / "index.json"
+
+        def recut_after_moving_the_drift(by):
+            manifest = json.loads(index.read_text())
+            hit = next(e for e in manifest["slices"] if e["family"] == "stars")
+            hit["source"]["drift_channels_per_step"] += by
+            index.write_text(json.dumps(manifest))
+            return manifest["slices"], self.run_pool([target], out=out)
+
+        recorded, again = recut_after_moving_the_drift(5e-12)  # as another processor's fit does
+        self.assertNotEqual(recorded, cut)
+        self.assertEqual(again, recorded)
+        recorded, again = recut_after_moving_the_drift(1e-6)  # a real difference is corrected
+        self.assertNotEqual(again, recorded)
+
     def test_the_pool_stops_at_its_limits(self):
         scans = {f"{n}.0000.h5": self.scan(f"{n}.0000.h5", 57800.25 + n, seed=n) for n in range(3)}
         self.setup_archive(scans, lambda q: [self.archive(f"{n}.0000.h5", 57800.25 + n) for n in range(3)])
