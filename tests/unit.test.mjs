@@ -6,7 +6,7 @@ import { deriveSeed, makeRng } from '../web/js/rng.js';
 import { C, FAMILIES, T, WOW_PRINTOUT, makeSnippet, normalise, rosettaSymbols, wowIntensities } from '../web/js/signals.js';
 import { canonicalOrder, datasetId, describeDataset, parseSlice } from '../web/js/slices.js';
 import { holdoutSplits, mjdDate, sessionPools } from '../web/js/splits.js';
-import { analyzeSplits, compressedBitsPerToken, conditionalEntropies, controlProfile, fitMarkov, fitNgram, heldOutCrossEntropy, mutualInformation, ngramBits, sampleMarkov, shuffleWithin, surrogateDraws, targetCount } from '../web/js/trackb.js';
+import { analyzeSplits, compressedBitsPerToken, conditionalEntropies, contextGain, controlProfile, fitMarkov, fitNgram, heldOutCrossEntropy, mutualInformation, ngramBits, sampleMarkov, shuffleWithin, surrogateDraws, targetCount } from '../web/js/trackb.js';
 import { rosettaSplits } from '../web/js/trackb-splits.js';
 import { ROSETTA_CORPUS, SPEC_FAMILIES, specSlices, workUnitConfig } from '../web/js/workunits.js';
 import { entry, lineSlice, publishedSlices, sha256, sliceBytes } from './fixtures.mjs';
@@ -290,6 +290,36 @@ test('surrogate scores are means over enough draws to score 2,000 test tokens, u
     assert.ok(Math.abs(r.crossEntropy[name][3].bits - r.streamCrossEntropy[name][3].bits) < 0.3);
     assert.equal(r.crossEntropy[name][3].targets, 300);
   }
+});
+
+test('shuffled letters keep each letter’s two tokens, and leave the other surrogates as they were', async () => {
+  const text = 'abcdefgh '.repeat(40);
+  const symbols = Uint16Array.from(rosettaSymbols(text));
+  const pairs = (tokens) => Array.from({ length: tokens.length / 2 }, (_, i) => `${tokens[2 * i]},${tokens[2 * i + 1]}`);
+  const [out] = shuffleWithin([symbols], makeRng(4), 2);
+  assert.notDeepEqual(pairs(out), pairs(symbols));
+  assert.deepEqual(pairs(out).sort(), pairs(symbols).sort(), 'the same letters');
+  assert.deepEqual([...shuffleWithin([Uint16Array.of(1, 2, 3, 4, 5)], makeRng(4), 2)[0]].slice(-1), [5], 'half a letter at the end stays put');
+
+  const { frameSplits } = rosettaSplits(64, 1);
+  const run = (letters) => analyzeSplits(frameSplits, { k: 16, dim: C, rng: makeRng(9), letters });
+  const [plain, r] = [await run(null), await run({ size: 2, rng: makeRng(1) })];
+  assert.deepEqual(Object.keys(plain.streams), ['real', 'shuffled', 'markov']);
+  for (const table of ['streams', 'entropy', 'crossEntropy', 'streamCrossEntropy', 'compression']) {
+    const { letters, ...others } = r[table];
+    assert.ok(letters);
+    assert.deepEqual(others, plain[table], table);
+  }
+  for (const split of ['train', 'validation', 'test']) assert.deepEqual(pairs(r.streams.letters[split][0]).sort(), pairs(r.streams.real[split][0]).sort(), 'no letter leaves its split');
+});
+
+test('at the Live Lab’s defaults, most of what context finds in Rosetta text is letter coding, and the letters’ order adds the rest', async () => {
+  const { frameSplits } = rosettaSplits(128, 1);
+  const { crossEntropy } = await analyzeSplits(frameSplits, { k: 16, dim: C, rng: makeRng(9), letters: { size: 2, rng: makeRng(1) } });
+  const [text, letters, shuffled] = ['real', 'letters', 'shuffled'].map((name) => contextGain(crossEntropy[name]));
+  assert.ok(shuffled < 0.05, `${shuffled}`);
+  assert.ok(letters > 0.5 * text, `letter coding alone saves ${letters.toFixed(2)} of ${text.toFixed(2)} bits`);
+  assert.ok(text > letters + 0.15, `the order of the letters adds ${(text - letters).toFixed(2)} bits`);
 });
 
 test('Track B fits its tokenizer and surrogates on the training split only', async () => {

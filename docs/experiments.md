@@ -166,6 +166,7 @@ A **snippet** is the unit of data for both tracks.
 |---|---|---|---|
 | S0 | Same tokenizer applied to pure noise and to off-source scans | The tokenizer's own biases | Any signal |
 | S1 | Token shuffle | Token frequencies, so the Zipf plot is identical | All ordering |
+| S1b | Letter shuffle, for text only (C7) | Token frequencies, and each letter's own two tokens | The order of the letters: spelling, words and grammar |
 | S2 | Markov-`k` surrogate | n-gram statistics up to order `k` | Longer-range structure |
 | S3 | Time reversal | Token frequencies and mutual information at every distance | Causal direction |
 | S4 | Phase-randomized (IAAFT) surrogate, applied before tokenization | Power spectrum and amplitude distribution | Nonlinear structure |
@@ -197,6 +198,17 @@ data, the training split; the validation split only chooses the n-gram's smoothi
 model's epoch. No statistic, n-gram context, token-model window or compressed block crosses a
 segment boundary, and every target after a segment's first token is scored once.
 
+**S1b, the Rosetta text's own control (since app version 0.6.0).** The text is sent as two tokens
+per letter: the high half of each byte, then the low half. The first narrows down the second, so
+context helps even when the letters say nothing, and S1 destroys that coding along with the
+language. S1b puts the letters in random order and keeps each letter's two tokens together. At the
+Live Lab's defaults (2,048 frames, K = 16; seeds 1 to 3), up to 3 tokens of context save 1.06 to
+1.24 bits on the text and 0.77 to 0.83 on its shuffled letters. With pinned tokens they save 1.40
+and 0.87 to 0.89. So beating S1 shows mostly that the pipeline finds the byte coding. The gap to
+S1b, 0.29 to 0.53 bits here, is what the order of the letters adds, and the text beat S1b in all 36
+settings tried (1,024, 2,048 and 4,096 frames; each tokenizer; 3 seeds). At 4,096 frames the text
+repeats, which widens the gap.
+
 For real data, a **control** row encodes the other real family with this family's tokenizer and
 scores it with this family's n-gram and token models. On the 2020 Voyager cadence, context
 predicts Voyager's held-out tokens (3.72 → 2.03 bits) but not off-source tokens (2.89 → 3.03),
@@ -227,10 +239,10 @@ evidence of structure beyond pairs.
 | C7 | **Rosetta control:** the same modulations carrying **uncompressed natural-language text** | Modulation class and the text itself | End-to-end positive control for Track B |
 
 **Why the Rosetta control matters:** if the pipeline cannot find language-like statistics in C7
-(and tell C7 apart from C6), a negative result on candidates means nothing. Real human
-transmissions usually scramble, compress or encrypt their payloads, which whitens them. That's why
-real interference that *does* carry human language can still look random, and why C7 uses
-uncompressed, unscrambled text.
+(and tell C7 apart from C6 and from its own shuffled letters, S1b), a negative result on
+candidates means nothing. Real human transmissions usually scramble, compress or encrypt their
+payloads, which whitens them. That's why real interference that *does* carry human language can
+still look random, and why C7 uses uncompressed, unscrambled text.
 
 ## 6. Pitfalls checklist
 

@@ -6,7 +6,7 @@
 
 import { ANCHOR, peakTokenizer } from './anchor.js';
 import { deriveSeed, makeRng } from './rng.js';
-import { C, T, familyById } from './signals.js';
+import { C, SYMBOLS_PER_LETTER, T, familyById } from './signals.js';
 import { canonicalOrder } from './slices.js';
 import { SPLITS, analyzeSplits } from './trackb.js';
 import { centralWindow, realSplits, rosettaSplits, syntheticSplits } from './trackb-splits.js';
@@ -39,10 +39,13 @@ async function analyze({ family, k: requested, nFrames, seed, text, sample = nul
   let controlFamily = null;
   let evaluation;
   let focus = null;
+  let letters = null;
   if (family === 'rosetta') {
     const r = rosettaSplits(nSnippets, seed, text);
     frameSplits = r.frameSplits;
     evaluation = { unit: 'text', description: 'the text in order, about 70% for training, 10% for validation and 20% for testing, cut between snippets' };
+    // Every snippet starts on a letter, so shuffling pairs of tokens shuffles the letters.
+    letters = { size: SYMBOLS_PER_LETTER, rng: makeRng(deriveSeed(seed, 'trackb-rosetta-letters')) };
     if (r.wrapped) notes.push('The text is shorter than the stream, so it repeats and the test split contains training text. Use a longer text or fewer frames.');
   } else if (familyById[family].real) {
     const r = realSplits(slices, family);
@@ -62,10 +65,10 @@ async function analyze({ family, k: requested, nFrames, seed, text, sample = nul
   }
 
   const rng = makeRng(deriveSeed(seed, `trackb-${family}`));
-  const { probe, ...result } = await analyzeSplits(frameSplits, { k, dim: C, rng, control, tokenizer, probe: focus?.frames ?? null });
+  const { probe, ...result } = await analyzeSplits(frameSplits, { k, dim: C, rng, control, tokenizer, probe: focus?.frames ?? null, letters });
   if (tokenizer) notes.push(`Pinned tokens (${ANCHOR.id}): token 0 is a frame with no channel at 6 noise sigma, and the others are the 2-channel bin of the brightest channel. Nothing is fitted, so every run gets the same tokens, and the token transformer starts from the anchor’s θ₀.`);
   if (result.sizes.test.targets < 200) notes.push(`Only ${result.sizes.test.targets} test tokens are scored, so treat small differences as noise.`);
-  if (result.draws > 1) notes.push(`The shuffled and Markov-1 scores are means over ${result.draws} random draws.`);
+  if (result.draws > 1) notes.push(`The shuffled${letters ? ', letters-shuffled' : ''} and Markov-1 scores are means over ${result.draws} random draws.`);
   if (result.control) {
     result.control.family = controlFamily;
     notes.push(`The ${familyById[controlFamily].label} row scores that family’s frames with this family’s tokenizer and models, as a control.`);

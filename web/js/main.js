@@ -13,6 +13,7 @@ import { SCAN_GAP_DAYS, groups, mjdDate, sessions } from './splits.js';
 import { C, FAMILIES, ROSETTA_TEXT, T, driftToHzPerS, familyById, makeSnippet, normalise, shuffleFrames } from './signals.js';
 import { describeSample, pickSample, pointingId, sampleDetail, sampleLines, sampleOrder, sampleTitle, splitNote, trackAScoreText, trackASplit } from './sample.js';
 import { GREEN_BANK, OUTCOMES, SkyMap, constellationAt, horizonToEquatorial, loadSky, siderealHours } from './skymap.js';
+import { contextGain } from './trackb.js';
 import { centralWindow } from './trackb-splits.js';
 import { MAX_UNIT, SPEC, specSlices, workUnitConfig } from './workunits.js';
 
@@ -598,7 +599,9 @@ const STREAMS = [
   { id: 'real', name: 'real', color: '--series-1' },
   { id: 'shuffled', name: 'shuffled', color: '--series-2' },
   { id: 'markov', name: 'Markov-1', color: '--series-3' },
+  { id: 'letters', name: 'letters shuffled', color: '--series-4' }, // Rosetta only
 ];
+const streamsOf = (r) => STREAMS.filter((s) => r.crossEntropy[s.id]);
 
 function legend(beforeCanvas, series) {
   let el = beforeCanvas.previousElementSibling;
@@ -613,29 +616,31 @@ function legend(beforeCanvas, series) {
 function renderTrackB() {
   const r = state.trackb;
   if (!r) return;
-  $('tb-tiles').innerHTML = STREAMS.map(
+  const streams = streamsOf(r);
+  $('tb-tiles').innerHTML = streams.map(
     (s) => `<div class="tile"><div class="label">Compressed size, ${s.name}</div><div class="value">${fmt(r.compression[s.id])} bits/token</div></div>`,
   ).join('');
 
-  const entropySeries = STREAMS.map((s) => ({
+  const entropySeries = streams.map((s) => ({
     name: s.name,
     color: s.color,
     points: r.crossEntropy[s.id].map((e) => [e.context, e.bits]),
   }));
   legend($('tb-entropy'), entropySeries);
   lineChart($('tb-entropy'), entropySeries, { xLabel: 'tokens of context', yLabel: 'bits per token (held out)', markers: true, yMin: 0 });
-  const rows = STREAMS.map((s) => [s.name, ...r.crossEntropy[s.id].map((e) => fmt(e.bits)), r.sizes.test.targets.toLocaleString()]);
+  const rows = streams.map((s) => [s.name, ...r.crossEntropy[s.id].map((e) => fmt(e.bits)), r.sizes.test.targets.toLocaleString()]);
   if (r.control) rows.push([controlName(r), ...r.control.crossEntropy.map((e) => fmt(e.bits)), r.control.targets.toLocaleString()]);
   if (r.sample) rows.push([sampleRowName(r.sample), ...r.sample.crossEntropy.map((e) => fmt(e.bits)), r.sample.crossEntropy[0].targets.toLocaleString()]);
   fillTable($('tb-entropy-table'), ['Context', ...r.crossEntropy.real.map((e) => e.context), 'Tokens scored'], rows);
   if (r.sample) $('tb-entropy-table').tBodies[0].lastElementChild.className = 'this-sample';
   renderSampleScoreB();
-  $('tb-control-note').textContent = r.control?.profile ? controlNote(r) : '';
-  $('tb-control-note').hidden = !r.control?.profile;
+  const note = r.control?.profile ? controlNote(r) : r.crossEntropy.letters ? lettersNote(r) : '';
+  $('tb-control-note').textContent = note;
+  $('tb-control-note').hidden = !note;
   fillTable(
     $('tb-plugin-table'),
     ['Context', ...r.entropy.real.map((e) => e.n - 1)],
-    STREAMS.map((s) => [s.name, ...r.entropy[s.id].map((e) => `${fmt(e.h)}${e.reliable ? '' : '*'}`)]),
+    streams.map((s) => [s.name, ...r.entropy[s.id].map((e) => `${fmt(e.h)}${e.reliable ? '' : '*'}`)]),
   );
 
   const two = STREAMS.slice(0, 2);
@@ -705,6 +710,23 @@ function controlNote(r) {
   };
   const drift = r.family === 'voyager' && gain(real) > 0.3 ? ', as its carrier and sidebands drift steadily across the window from frame to frame' : '';
   parts.push(`Context is the test. With up to ${real.length - 1} tokens of it, ${name} ${says(control)}, ${gain(real) > 0.005 ? 'while' : 'and'} ${own} ${says(real)}${drift}.`);
+  return parts.join(' ');
+}
+
+// How much of what context finds in the Rosetta text is language, and how much is only the coding
+// of each letter as two tokens, which the same letters in random order keep.
+function lettersNote(r) {
+  const { real, letters } = r.crossEntropy;
+  const [text, coding] = [contextGain(real), contextGain(letters)];
+  const says = (scores) => `${fmt(contextGain(scores))} bits at best (${fmt(scores[0].bits)} → ${fmt(scores[0].bits - contextGain(scores))})`;
+  const parts = ['Is it language? Each letter is sent as two tokens, and the first narrows down the second, so context helps whatever the letters say. “Letters shuffled” sends the same letters in random order: the coding stays, and spelling, words and grammar go.'];
+  if (text <= 0.005) parts.push('Here context doesn’t help even with the text itself.');
+  else {
+    parts.push(`With up to ${real.length - 1} tokens of context, the text improves by ${says(real)} and its shuffled letters by ${coding > 0.005 ? says(letters) : 'nothing'}.`);
+    parts.push(text - coding > 0.005
+      ? `So ${pct(Math.max(0, coding) / text)} of the improvement is letter coding, and the order of the letters adds the other ${fmt(text - Math.max(0, coding))} bits.`
+      : 'So all of the improvement is letter coding, and none of it shows language.');
+  }
   return parts.join(' ');
 }
 
