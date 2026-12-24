@@ -193,7 +193,8 @@ export function verifyLabCard(card, recomputed) {
   if (!sameJSON(setup(card), setup(recomputed))) return ["The card's inputs, families or readout groups aren't the ones a recomputation of this unit used."];
   const apart = spreads([card, recomputed]).filter((w) => w.spread > AGREEMENT_TOLERANCE);
   if (!apart.length) return [];
-  return [`A recomputation of this unit differs by more than ${AGREEMENT_TOLERANCE} on ${apart.length} metric(s), the most on \`metrics.${apart[0].metric}\`${Number.isFinite(apart[0].spread) ? ` (by ${apart[0].spread.toFixed(4)})` : ' (missing in one of them)'}.`];
+  return [`A recomputation of this unit differs by more than ${AGREEMENT_TOLERANCE} on ${apart.length} metric(s), the most on \`metrics.${apart[0].metric}\`${Number.isFinite(apart[0].spread) ? ` (by ${apart[0].spread.toFixed(4)})` : ' (missing in one of them)'}.${
+    card.backend === 'webgl' || card.backend === 'webgpu' ? ' A GPU can compute less precisely: try the WebAssembly backend.' : ''}`];
 }
 
 // The group a card's run is replicated within: its spec, unit and dataset.

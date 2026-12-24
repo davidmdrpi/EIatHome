@@ -109,7 +109,8 @@ test('a card matches a recomputation of its unit within the tolerance, on the sa
   const off = async (shift) => verifyLabCard(await makeCard(7, { shift, backend: 'webgl', started: '2026-10-27T00:00:00.000Z' }), truth);
   assert.deepEqual(await off(0), []);
   assert.deepEqual(await off(0.015), []);
-  assert.match((await off(0.05)).join(' '), /^A recomputation of this unit differs by more than 0\.02 on \d+ metric\(s\), the most on `metrics\..+` \(by 0\.0500\)\.$/);
+  assert.match((await off(0.05)).join(' '), /^A recomputation of this unit differs by more than 0\.02 on \d+ metric\(s\), the most on `metrics\..+` \(by 0\.0500\)\. A GPU can compute less precisely: try the WebAssembly backend\.$/);
+  assert.match(verifyLabCard(await makeCard(7, { shift: 0.05 }), truth).join(' '), /\(by 0\.0500\)\.$/, 'no GPU to blame');
   const missing = structuredClone(truth);
   missing.metrics.drift_probe.r2_synthetic = null;
   assert.match(verifyLabCard(missing, truth).join(' '), /r2_synthetic` \(missing in one of them\)/);
