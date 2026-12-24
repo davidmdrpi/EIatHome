@@ -302,8 +302,8 @@ Things to know as a maintainer:
 - Anyone can open an issue, so a card is a claim until it's checked. `tools/ingest_result.mjs`
   runs a Track A card's unit again (`tools/track_a_unit.mjs`, Node only, 10 to 25 seconds) and
   records the card only if every metric is within 0.02 of that run. If the run itself fails, the
-  issue is labelled `work-unit-pending` and retried. Merge cards take minutes to compute, so
-  they're checked for form and rely on replication.
+  issue is labelled `work-unit-pending` and retried. Merge cards aren't recomputed
+  yet, so they're checked for form and rely on replication.
 - The page calls a unit replicated when more than half of its volunteers' runs, and at least two,
   agree with each other, comparing runs only on the same slice dataset. One run that disagrees is
   shown as left out.

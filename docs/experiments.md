@@ -360,9 +360,9 @@ before 0.5.0).
 - **Track A cards** are recomputed. The Action runs the unit again (`tools/track_a_unit.mjs`: the
   Live Lab's own engine in Node, 10 to 25 seconds) and records the card only if every metric is
   within 0.02 of that run, together with the largest difference.
-- **Merge cards** take minutes to compute, so only their form, and the numbers that follow from
-  the spec, are checked. Replication by an independent volunteer, on the same spec and unit, is
-  what confirms them.
+- **Merge cards** aren't recomputed yet (a v1 unit takes about 50 seconds in Node). Only their
+  form, and the numbers that follow from the spec, are checked. Replication by an independent
+  volunteer, on the same spec and unit, is what confirms them.
 - **What this doesn't show:** that a volunteer ran the unit. A card copied from someone else's, or
   from the recomputation tool, is as correct as an honest one. It can't change a result, but it
   does count as a run.

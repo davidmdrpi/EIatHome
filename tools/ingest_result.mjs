@@ -9,8 +9,8 @@
 // Recovery cards (web/js/recovery.js) are also recomputed on the published windows: only a card
 // whose counts match is recorded. Track A cards are recomputed too (tools/track_a_unit.mjs, 10 to 25
 // seconds): only a card whose every metric is within AGREEMENT_TOLERANCE of the recomputation is
-// recorded, with the largest difference. Merge cards take minutes to recompute, so they're checked
-// for form only, and rely on other volunteers' runs.
+// recorded, with the largest difference. Merge cards aren't recomputed yet (a v1 unit takes about 50
+// seconds in Node), so they're checked for form only, and rely on other volunteers' runs.
 //
 // Usage: node tools/ingest_result.mjs <event.json> <comment.md> [results.json] [slices folder] [recovery folder]
 //
