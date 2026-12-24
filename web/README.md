@@ -43,7 +43,7 @@ browsers don't run module workers from `file://` URLs.
 | `js/format.js` | Formatting shared by the panels: numbers that never read `-0.00`, and a family's possessive (`SETI targets’`, `Voyager 1’s`) |
 | `js/skymap.js` | The Observatory viewport: a sky map on a canvas (stereographic projection, so stars stay round at any zoom). Slews along great circles to each signal's pointing, zooms from 60° to the 2° around the telescope beam with a computation's progress (a random sample instead gets a flight: out to a 35° view of its part of the sky with the constellations showing, then into the beam, which stays framed while the tracks run; the reticle names the target and frequency, "Tau Ceti · 3.29 GHz"), and draws its live effects: wavefronts for Track A and B, and the 1,024-window grid for recovery units. Observatory mode fills the window and can keep running work units. A running job stays on the target whose data it uses, and the HUD names that data. The coordinate math has no DOM dependencies, so tests run it in Node |
 | `data/sky/` | The sky it draws (`tools/build_sky.py`): the 1,500 brightest Hipparcos stars with B−V colours, every Hipparcos star near the observed targets, constellation lines, names and IAU boundaries, and reference targets (among them the Wow! signal's two possible fields), from d3-celestial (BSD-3-Clause, notice in `LICENSE.d3-celestial.txt`) |
-| `js/recovery.js`, `js/recovery.worker.js` | The `recovery/v0` work unit (`tracks/recovery`, issue #13): injects synthetic signals into the real off-source windows in `data/recovery/`, deals them blind to the de-Doppler and energy detectors, and counts what each finds at thresholds pinned in the spec. Also checks recovery cards and adds units up |
+| `js/recovery.js`, `js/recovery.worker.js` | The `recovery/v1` work unit (`tracks/recovery`, issue #13), and v0 for checking its cards: injects synthetic signals into the real off-source windows in `data/recovery/`, deals them blind to the de-Doppler and energy detectors, and counts what each finds at thresholds pinned in the spec. Also checks recovery cards and adds units up |
 | `js/rng.js` | Seeded random numbers, so everything is reproducible |
 | `js/plots.js` | Small canvas charts with hover tooltips |
 | `vendor/tfjs/` | TensorFlow.js 4.22.0, vendored unmodified (see its README) |
@@ -180,8 +180,10 @@ manifest, a file or browser storage into `innerHTML`.
   codebook or a surrogate) must use the training split only.
 - **Rebuild the sky data:** `python tools/build_sky.py` (it downloads d3-celestial from npm and
   checks it against its published hash); `--check` compares a rebuild with the committed files.
-- **Change the recovery windows or thresholds:** they're part of `recovery/v0`. Write them with
-  `python -m tracks.recovery.browser --write`, then pin them in a new spec in `js/recovery.js`.
+- **Change the recovery windows or thresholds:** they're part of each `recovery` spec. Add the new
+  spec to `SPECS` in `tracks/recovery/browser.py`, write its files with
+  `python -m tracks.recovery.browser --write <spec>`, then pin them in `RECOVERY_SPECS` in
+  `js/recovery.js`. Keep the earlier specs, so their cards can still be checked.
 - **Add a work-unit spec:** add a new versioned config in `js/workunits.js`. Never change an
   existing spec, because published result cards refer to it. Make a `v1` instead.
 - **Publish real data:** see `data/slices/README.md`. More SETI targets or blind windows go
@@ -222,7 +224,8 @@ The Contributions tab shows every contribution's stages, each **done**, **now** 
 stands: the next step is someone's), **later**, **failed** or **not applicable**, with the
 criterion that decides it and the numbers it was decided on. It reads only the records:
 
-- **Result cards in this browser** (`track-a/v0`, `trackb-merge/v0` and `v1`, `recovery/v0`):
+- **Result cards in this browser** (`track-a/v0`, `trackb-merge/v0` and `v1`, `recovery/v0` and
+  `v1`):
   computed here; submitted (an opened issue is a draft until posted); validated, once
   `data/community_results.json` holds the exact card, against the checks
   `tools/ingest_result.mjs` applies to its kind; replicated, when a different volunteer's run of
@@ -295,6 +298,6 @@ Things to know as a maintainer:
   get GitHub's failed-workflow notice.
 - Anyone can open an issue, so the stored results are claims. The page only calls a unit
   replicated when different volunteers agree, comparing runs only on the same slice dataset.
-- Recovery cards (`recovery/v0`) are different: `tools/ingest_result.mjs` reruns the unit on
+- Recovery cards (`recovery/v0` and `v1`) are different: `tools/ingest_result.mjs` reruns the unit on
   the published windows (`data/recovery/`) and records the card only if its counts match. The
-  Recovery tab adds up the recorded units, counting each unit number once.
+  Recovery tab adds up the recorded v1 units, counting each unit number once.

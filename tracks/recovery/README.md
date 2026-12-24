@@ -5,7 +5,8 @@ Synthetic signals of known class and strength are injected into real off-source 
 blind to detectors, and scored at a fixed false-alarm rate against fixed baselines. The plan
 and milestones are in [issue #13](https://github.com/davidmdrpi/EIatHome/issues/13). The
 measurements are in [RESULTS.md](RESULTS.md): the baselines, the project's learned models, the
-browser work unit, and a second observing session. The Live Lab's **Recovery** tab runs the
+browser work unit, a second observing session, and a finer drift grid for the de-Doppler
+search. The Live Lab's **Recovery** tab runs the
 comparison in a browser (see [In the browser](#in-the-browser)), and
 [Across sessions](#across-sessions) compares two sessions four years apart.
 
@@ -58,7 +59,11 @@ SHA-256. The second command writes three files:
 4. **Detectors** ([detectors.py](detectors.py)) map windows to scores, higher meaning more
    likely a signal. The fixed baselines are:
    - **de-Doppler:** the strongest straight track over every drift trial and start channel,
-     with no wrap-around (as in `tools/extract_slices.py`);
+     with no wrap-around. It comes with two drift grids, whose neighbouring trials end 4 or 1
+     channels apart:
+     - `dedoppler` (4) is `tools/extract_slices.py`'s, and the baseline of milestones 1 to 4;
+     - `dedoppler_fine` (1) finds more at the same false-alarm rate, so it's the one a new
+       detector has to beat ([RESULTS.md](RESULTS.md), milestone 5);
    - **energy:** total power above the noise expectation.
 5. **Scoring** ([run.py](run.py)): thresholds at 1% and 0.1% false alarms per window, set on
    the calibration scan. On the test scan the report gives:
@@ -140,13 +145,15 @@ python -m tracks.recovery.sessions run --cache data/recovery --seed 0 --output r
 
 ## In the browser
 
-The Live Lab's **Recovery** tab runs this comparison as a work unit, `recovery/v0`
-([web/js/recovery.js](../../web/js/recovery.js)).
+The Live Lab's **Recovery** tab runs this comparison as a work unit, `recovery/v1`
+([web/js/recovery.js](../../web/js/recovery.js)), with `dedoppler_fine` as its de-Doppler
+search. `recovery/v0` used `dedoppler`. Its cards can still be checked, but its counts aren't
+added to v1's.
 
 - **Windows:** every 4th of the test scan's windows, 1,024 in all, quantized to steps of 1/16
   noise sigma: 3.2 MB in `web/data/recovery/`. [browser.py](browser.py) writes them, together
-  with thresholds set on the whole calibration scan, quantized the same way. The spec pins the
-  file's SHA-256 and the thresholds.
+  with each spec's thresholds, set on the whole calibration scan, quantized the same way. The
+  spec pins the file's SHA-256 and the thresholds.
 - **A unit:** 18 injections per class and strength, and 268 windows left empty, drawn from the
   unit number. Every unit draws different signals into the same windows, so their counts add
   up.
@@ -155,9 +162,10 @@ The Live Lab's **Recovery** tab runs this comparison as a work unit, `recovery/v
   counts. Ingestion reruns each submitted unit and records only cards whose counts match.
 
 ```bash
-python -m tracks.recovery.browser --cache data/recovery          # check the published files against a rebuild
-python -m tracks.recovery.browser --cache data/recovery --write  # rewrite them (a new spec must pin them)
-node tools/recovery_unit.mjs 0 999                               # run units 0 to 999 in Node, added up
+python -m tracks.recovery.browser --cache data/recovery                      # check the published files against a rebuild
+python -m tracks.recovery.browser --cache data/recovery --write recovery/v1  # rewrite one spec's (a new spec must pin them)
+node tools/recovery_unit.mjs 0 999                                           # run units 0 to 999 in Node, added up
+node tools/recovery_unit.mjs 0 999 --spec recovery/v0                        # the same units under v0
 ```
 
 ## Tests
@@ -202,8 +210,9 @@ The numpy-only tests cover:
   tracks follow their drift, each class has its shape, and draws are seeded.
 - **Dealer:** detectors get only opaque ids and arrays, and the key rebuilds every window. The
   dealing order and the background each window gets are both independent of class.
-- **Detectors:** the de-Doppler search equals a brute-force search and never wraps, it finds a
-  tone at its strength, and the energy score is standardized.
+- **Detectors:** the de-Doppler search equals a brute-force search on both drift grids and never
+  wraps, it finds a tone at its strength, the fine grid keeps the strength the coarse one loses
+  between trials, and the energy score is standardized.
 - **Thresholds:** they hold their false-alarm rate on fresh noise, and come from the
   calibration scan only.
 - **More detectors:** adding a third detector keeps every pairing, and leaves the existing
@@ -214,7 +223,8 @@ The numpy-only tests cover:
 - **End to end:** an evaluation reproduces the baselines' known behaviour, and the background
   manifest check rejects altered windows.
 - **Browser unit** (`test_recovery_browser.py`, which also needs Node): the Python port and
-  the JavaScript unit deal identical signals, and give the same scores and counts. The
+  the JavaScript unit deal identical signals, and give the same scores and counts, under every
+  spec. The
   published windows match their index and refuse a changed byte, and quantizing refuses to
   clip. With the background cache, a rebuild reproduces the published files exactly.
 - **Across sessions** (`test_recovery_sessions.py`):

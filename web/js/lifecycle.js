@@ -2,7 +2,7 @@
 // Two kinds of contribution, each read from the record that decides it:
 //
 // - Result cards made in this browser: Track A work units (track-a/v0), merge units
-//   (trackb-merge/v0 and v1) and recovery units (recovery/v0). They carry measurements, never
+//   (trackb-merge/v0 and v1) and recovery units (recovery/v0 and v1). They carry measurements, never
 //   weights. Computed here, submitted as a GitHub issue, validated and recorded by the automatic
 //   check (web/data/community_results.json), then replicated by another volunteer's run of the
 //   same unit, or for recovery units recomputed exactly; last, counted in the community results.

@@ -2,7 +2,7 @@
 // Used by tools/ingest_result.mjs (in a GitHub Action) and by the Live Lab's Work units tab.
 
 import { isMergeCard, validateMergeCard } from './merge.js';
-import { RECOVERY_SPEC, validateRecoveryCard } from './recovery.js';
+import { isRecoverySpec, validateRecoveryCard } from './recovery.js';
 import { REAL_FAMILIES } from './signals.js';
 import { MAX_UNIT, RESULT_CARD_VERSION, ROSETTA_CORPUS, SPEC, SPEC_FAMILIES, workUnitConfig } from './workunits.js';
 
@@ -51,8 +51,8 @@ export function extractCard(body) {
 // unit are compared only within one dataset.
 export const cardDataset = (card) => card?.inputs?.slices?.dataset_id ?? null;
 
-// Recovery units (recovery.js) are checked by recomputation and combined, not replicated.
-export const isRecoveryCard = (card) => card?.spec === RECOVERY_SPEC;
+// Recovery units (recovery.js, any of its specs) are checked by recomputation and combined, not replicated.
+export const isRecoveryCard = (card) => isRecoverySpec(card?.spec);
 
 // Checks a card against its spec. Returns a list of problems (empty means valid).
 // published: the slices this site publishes, as { datasetId, families } (see describeDataset

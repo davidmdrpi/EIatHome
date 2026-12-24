@@ -359,8 +359,9 @@ redeploys the Live Lab. The Work units tab shows each unit's status. A unit is *
 when runs from at least two volunteers agree within 0.02 on every metric, and marked **runs
 disagree** when they don't. Each volunteer's first run of a unit is the one compared.
 
-**`recovery/v0`** (`web/js/recovery.js`, issue #13) measures which weak signals two standard
-detectors find at a fixed false-alarm rate. It's `tracks/recovery`'s blinded comparison as a
+**`recovery/v1`** (`web/js/recovery.js`, issue #13) measures which weak signals two standard
+detectors find at a fixed false-alarm rate. It replaced `recovery/v0`, whose de-Doppler search
+used a coarser drift grid (below). It's `tracks/recovery`'s blinded comparison as a
 work unit:
 
 - **Windows:** 1,024 real off-source windows (49 frames x 64 channels), every 4th window of
@@ -370,15 +371,20 @@ work unit:
   unit number.
 - **Blinding:** the de-Doppler search and the energy detector score the shuffled windows
   before the key is joined.
+- **Drift grid:** the search's drift trials are 1/49 channel per frame apart (49 is the frame
+  count), so a straight track ends within half a channel of one it tries. v0's were 4/49 apart,
+  up to 2 channels off, which cost it recovery: 74% of tones at SNR 7 and 1% false alarms,
+  against 94% for v1 ([RESULTS.md](../tracks/recovery/RESULTS.md), milestone 5).
 - **Thresholds:** set on the whole calibration scan at 1% and 0.1% false alarms per window,
-  and pinned in the spec.
+  with the same drift grid, and pinned in the spec.
 - **Card (version 1):** the counts flagged per detector, false-alarm rate, class and strength,
   and the counts flagged by both detectors.
 
 The arithmetic is plain float64 in a fixed order, so a unit's counts are identical everywhere.
 Ingestion reruns the unit and records the card only if its counts match, so recovery cards are
-checked by recomputation, not replication. The Recovery tab adds up recorded units, one card
-per unit number. `tracks/recovery/browser.py` ports the unit to Python, and its tests check that
+checked by recomputation, not replication. v0 cards are still accepted and recomputed under
+v0. The Recovery tab adds up recorded v1 units, one card per unit number, and leaves v0 cards
+out. A unit number deals the same signals under both specs. `tracks/recovery/browser.py` ports the unit to Python, and its tests check that
 both implementations give the same signals, scores and counts.
 
 **`trackb-merge/v0`** (`web/js/merge.js`, issue #20, milestone 4) asks whether runs of Track B's

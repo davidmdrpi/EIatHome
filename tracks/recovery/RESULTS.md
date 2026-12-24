@@ -596,3 +596,130 @@ Environment: Python 3.13.17, NumPy 2.5.3. The windows' hashes are in
 [sessions.json](sessions.json), and the 2016 file's in [sessions.py](sessions.py) (SHA-256
 `c9a9a54f…`). Code fingerprint: `fbd2b42166aa3d06`. A rebuild from the original files
 reproduces every window exactly, and a rerun reproduces every table.
+
+# Milestone 5: a finer drift grid
+
+The de-Doppler search of milestones 1 to 4 tries drifts 4 / frames channels per frame apart, so
+neighbouring trials end 4 channels apart. A signal whose drift falls between two trials ends up
+to 2 channels off the nearest one, and the search adds up mostly noise over the later frames.
+Searches that round tracks to whole channels usually space trials 1 / frames apart, so that a
+track ends at most half a channel off. This milestone adds that search as a second baseline,
+`dedoppler_fine`, and makes it the de-Doppler search of a new browser spec, `recovery/v1`.
+Everything above stands as measured, with the coarse search.
+
+**This was decided after seeing the test scan.** A review of the project compared the two grids on
+the published test windows, plus the fine grid limited to drifts within 1.3 channels per frame,
+before this milestone was written. The change follows from how a search works, not from a tuned
+setting, but its test-scan numbers aren't a first look. By the
+[benchmark protocol](README.md#benchmark-protocol), they go next to the earlier ones.
+
+**What the grid costs a line.** A line one channel wide, with no noise, at 401 drifts from −0.5 to
+0.5 channels per frame. The share of its strength the search's best track keeps:
+
+| Trials apart | Trials | On average | At worst |
+|---|---:|---:|---:|
+| 4 / frames | 99 | 66% | 45% |
+| 1 / frames | 393 | 88% | 75% |
+
+What's left is lost to rounding tracks to whole channels.
+
+## On the full scans
+
+Milestone 1's run, with the same injections (key fingerprint `3edd308a156144bc`) and 72 per cell.
+The coarse search and the energy detector reproduce its tables exactly.
+
+| Detector | Threshold at 1% | False alarms | Threshold at 0.1% | False alarms |
+|---|---:|---:|---:|---:|
+| de-Doppler, 4 / frames | 4.93 | 13 of 1,072 | 5.46 | 0 |
+| de-Doppler, 1 / frames | 5.27 | 8 of 1,072 | 5.67 | 0 |
+
+Four times the trials raise the noise's best track, so the thresholds rise too. Recovery at a 1%
+false-alarm rate still improves:
+
+| Class | Trials apart | SNR 5 | SNR 7 | SNR 10 | SNR 14 |
+|---|---|---:|---:|---:|---:|
+| tone | 4 / frames | 24% | 71% | 100% | 100% |
+| tone | 1 / frames | 36% | 93% | 100% | 100% |
+| intermittent | 4 / frames | 4% | 12% | 60% | 90% |
+| intermittent | 1 / frames | 3% | 25% | 81% | 100% |
+| wideband | 4 / frames | 15% | 69% | 97% | 100% |
+| wideband | 1 / frames | 19% | 75% | 99% | 100% |
+| sidebands | 4 / frames | 17% | 46% | 96% | 100% |
+| sidebands | 1 / frames | 21% | 69% | 100% | 100% |
+| fsk | 4 / frames | 1% | 25% | 56% | 99% |
+| fsk | 1 / frames | 4% | 24% | 83% | 100% |
+
+Paired outcomes over the 2,160 signal injections:
+
+| False-alarm rate | Both | Fine only | Coarse only | Neither |
+|---|---:|---:|---:|---:|
+| 1% | 1,538 | 141 | 33 | 448 |
+| 0.1% | 1,399 | 163 | 23 | 575 |
+
+**Across sessions** (milestone 4's run, 16 frames, each session's own thresholds), the fine search
+finds 1,729 of the 2,160 signals in 2020 and 1,743 in 2016 at 1%, where the coarse one found
+1,629 and 1,634. Milestone 4's conclusion doesn't change: the sessions differ by +0.6 points
+(−0.8 to +2.1, McNemar p = 0.42). Its false alarms on the empty windows were 19 at the 2016
+thresholds and 16 at the 2020 ones on the 2020 test windows (1.8% and 1.5%), and 14 and 12 on the
+2016 ones (1.3% and 1.1%). Of these four, only the 1.8% is outside its 95% interval around 1%.
+
+## recovery/v1: 1,000 units
+
+`recovery/v1` differs from `recovery/v0` only in the search's drift grid and the de-Doppler
+thresholds, set the same way on the whole quantized calibration scan: 5.2857 at 1% and 5.7321 at
+0.1%. The windows, the energy detector and its thresholds are the same, and a unit number deals
+the same signals under both specs. Units 0 to 999, added up, 18,000 injections per class and
+strength. De-Doppler recovery at a 1% false-alarm rate, with v0's in brackets:
+
+| Class | SNR 5 | SNR 7 | SNR 10 | SNR 14 | SNR 20 | SNR 28 |
+|---|---:|---:|---:|---:|---:|---:|
+| tone | 40% (25%) | 94% (74%) | 100% (99%) | 100% (100%) | 100% (100%) | 100% (100%) |
+| intermittent | 4% (3%) | 22% (14%) | 74% (53%) | 98% (91%) | 100% (100%) | 100% (100%) |
+| wideband | 19% (17%) | 61% (56%) | 99% (98%) | 100% (100%) | 100% (100%) | 100% (100%) |
+| sidebands | 23% (15%) | 75% (54%) | 100% (95%) | 100% (100%) | 100% (100%) | 100% (100%) |
+| fsk | 5% (4%) | 23% (17%) | 79% (60%) | 100% (97%) | 100% (100%) | 100% (100%) |
+| stationary (decoy) | 45% (55%) | 95% (97%) | 100% (100%) | 100% (100%) | 100% (100%) | 100% (100%) |
+| pulse (decoy) | 1% (2%) | 1% (1%) | 2% (2%) | 2% (2%) | 3% (4%) | 6% (6%) |
+
+At 0.1%, it finds 90% of tones, wideband signals and carriers with sidebands from SNR 10 (100%,
+93% and 99%; v0 97%, 87% and 86%), and of intermittent and FSK signals from SNR 14 (96% and 99%;
+v0 81% and 88%).
+
+**False alarms.** With nothing injected, the search flags 7 of the 1,024 windows at 1% and none at
+0.1% (v0: 9 and 1). As in milestone 3, every unit draws on these same windows.
+
+**Paired outcomes** over all 540,000 signal injections at 1%:
+
+| | Both | De-Doppler only | Energy only | Neither |
+|---|---:|---:|---:|---:|
+| `recovery/v1` | 44.0% | 33.2% | 0.6% | 22.2% |
+| `recovery/v0` | 43.7% | 28.8% | 1.0% | 26.6% |
+
+## What this shows
+
+- **The earlier milestones set the bar too low for drifting signals.** Over the 1,000 units the
+  fine search finds 77% of all signal injections at 1%, against 72%, with no more false alarms.
+  New detectors should be compared with `dedoppler_fine`.
+- **The gain is where drift matters.** A zero-drift line sits on a trial of either grid, so the
+  fine search only pays for its extra trials there: 45% at SNR 5, against 55%.
+- **Milestone 2's conclusion stands.** The learned detectors lost to the coarse search, and the
+  fine one is stronger on every signal class.
+- **The energy detector adds even less than it seemed.** It alone catches 0.6% of the signals, not
+  1.0%.
+
+## Limitations
+
+- Everything in the earlier limitations still applies: quiet data, one coarse channel, idealized
+  injections and window-level detection only.
+- `tools/extract_slices.py`, which finds and measures the lines in the published slices, still uses
+  the coarse grid. Those lines are strong (Voyager's carrier), and changing it would mean cutting the
+  slices again.
+
+```bash
+python -m tracks.recovery.run --cache data/recovery --seed 0 --output runs/recovery-m5
+python -m tracks.recovery.sessions run --cache data/recovery --seed 0 --output runs/sessions-m5
+node tools/recovery_unit.mjs 0 999                        # recovery/v1 (about 12 minutes)
+node tools/recovery_unit.mjs 0 999 --spec recovery/v0
+```
+
+Environment: Python 3.13.18, NumPy 2.5.5, Node 22. Code fingerprint: `4f57d92be17dcd11`.

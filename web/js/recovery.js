@@ -10,11 +10,14 @@
 // Everything is plain float64 arithmetic in a fixed order, so a unit's counts are identical on
 // every machine.
 
+import { isIsoDate, isVersion, sameJSON, unknownKeys } from './cards.js';
 import { MAX_UNIT, APP_VERSION } from './workunits.js';
 import { deriveSeed, makeRng } from './rng.js';
 import { sha256Hex } from './slices.js';
 
-export const RECOVERY_SPEC = 'recovery/v0';
+// The spec new units run. RECOVERY_SPECS keeps the earlier ones, so their cards can still be
+// checked, recomputed and combined, each spec on its own.
+export const RECOVERY_SPEC = 'recovery/v1';
 export const RECOVERY_CARD_VERSION = 1;
 export const SIGNALS = ['tone', 'intermittent', 'wideband', 'sidebands', 'fsk'];
 export const DECOYS = ['stationary', 'pulse']; // interference-like: zero drift, or one broadband frame
@@ -25,19 +28,14 @@ const MAX_DRIFT = 1.2; // channels per frame
 const MARGIN = 2; // channels kept free at each edge of the window
 const PER_CELL = 18;
 
-// The published windows (every 4th window of the test scan, in steps of 1/16 noise sigma) and
-// the thresholds set on the whole calibration scan, quantized the same way: see
-// web/data/recovery/index.json, written by python -m tracks.recovery.browser. They're part of
-// the spec, so new windows or thresholds need a new spec.
+// The published windows (every 4th window of the test scan, in steps of 1/16 noise sigma), the
+// same for every spec: see web/data/recovery/index.json, written by python -m
+// tracks.recovery.browser. They're part of the spec, so new windows need a new spec.
 export const RECOVERY_DATA = {
   url: 'data/recovery/test.i8',
   sha256: 'c26379abea93fc7e4e48f498b525131cb84d0df236717f7e7466e40cd4f96914',
   shape: [1024, 49, 64],
   step: 1 / 16,
-  thresholds: {
-    dedoppler: { '0.01': 4.9375, '0.001': 5.473214285714286 },
-    energy: { '0.01': 3.6531712994267327, '0.001': 4.787324014731104 },
-  },
   // Where off-source scan 0016 pointed, from its header (as in the published slices of the same
   // scan), for the sky map. Not part of a unit's arithmetic.
   sky: {
@@ -50,10 +48,42 @@ export const RECOVERY_DATA = {
   },
 };
 
-// Everything that determines a unit's results besides the published windows.
-export function recoveryConfig(unit) {
+// What differs between the specs: the de-Doppler search's drift grid, and so its thresholds. A
+// unit deals the same signals into the same windows under either, so the two compare unit by unit.
+//
+// driftStep: the spacing of the search's drift trials, in 1 / frames channels per frame, which is
+// how many channels apart neighbouring trials end. At v0's 4, a line between two trials ends up to
+// 2 channels off its track: the search keeps 66% of a one-channel line's strength on average, and
+// 45% at worst. At v1's 1, the usual grid for tracks rounded to whole channels, it ends at most
+// half a channel off, and the search keeps 88% and 75% (tracks/recovery/RESULTS.md, milestone 5).
+//
+// thresholds: set on the whole calibration scan, quantized like the published windows, with that
+// spec's own detectors (web/data/recovery/index.json for v0, index-v1.json for v1).
+export const RECOVERY_SPECS = {
+  'recovery/v0': {
+    driftStep: 4,
+    thresholds: {
+      dedoppler: { '0.01': 4.9375, '0.001': 5.473214285714286 },
+      energy: { '0.01': 3.6531712994267327, '0.001': 4.787324014731104 },
+    },
+  },
+  'recovery/v1': {
+    driftStep: 1,
+    thresholds: {
+      dedoppler: { '0.01': 5.285714285714286, '0.001': 5.732142857142857 },
+      energy: { '0.01': 3.6531712994267327, '0.001': 4.787324014731104 },
+    },
+  },
+};
+
+export const isRecoverySpec = (spec) => typeof spec === 'string' && Object.hasOwn(RECOVERY_SPECS, spec);
+
+// Everything that determines a unit's results besides the published windows. v0's has no
+// drift_step, which was added with v1.
+export function recoveryConfig(unit, spec = RECOVERY_SPEC) {
+  const { driftStep, thresholds } = RECOVERY_SPECS[spec];
   return {
-    spec: RECOVERY_SPEC,
+    spec,
     unit,
     seed: deriveSeed(unit, 'recovery'),
     per_cell: PER_CELL,
@@ -61,7 +91,8 @@ export function recoveryConfig(unit) {
     strengths: STRENGTHS,
     max_drift: MAX_DRIFT,
     margin: MARGIN,
-    thresholds: RECOVERY_DATA.thresholds,
+    ...(spec === 'recovery/v0' ? {} : { drift_step: driftStep }),
+    thresholds,
   };
 }
 
@@ -197,10 +228,10 @@ export function deal(backgrounds, n, frames, channels, cells, seed) {
 
 // ---------- detectors (tracks/recovery/detectors.py) ----------
 
-// As numpy.arange(-maxDrift, maxDrift + 1e-9, 4 / frames): trials 4 / frames channels per
-// frame apart, so a line between two trials ends at most 2 channels off over the window.
-export function driftTrials(frames, maxDrift = 4) {
-  const step = 4 / frames;
+// As numpy.arange(-maxDrift, maxDrift + 1e-9, driftStep / frames): neighbouring trials end
+// driftStep channels apart, so a line between two of them ends at most half that off its track.
+export function driftTrials(frames, driftStep = RECOVERY_SPECS[RECOVERY_SPEC].driftStep, maxDrift = 4) {
+  const step = driftStep / frames;
   const delta = -maxDrift + step - -maxDrift;
   return Array.from({ length: Math.ceil((maxDrift + 1e-9 - -maxDrift) / step) }, (_, i) => -maxDrift + i * delta);
 }
@@ -208,9 +239,9 @@ export function driftTrials(frames, maxDrift = 4) {
 // The conventional narrowband search: the strongest straight track, summed over frames and
 // divided by sqrt(frames), over every drift trial and start channel. Tracks never wrap.
 // onScored(count), if given, is called as windows are finished, every 32.
-export function dedoppler(windows, n, frames, channels, onScored) {
+export function dedoppler(windows, n, frames, channels, { driftStep, onScored } = {}) {
   const tracks = [];
-  for (const drift of driftTrials(frames)) {
+  for (const drift of driftTrials(frames, driftStep)) {
     const offsets = Array.from({ length: frames }, (_, t) => roundHalfEven(drift * t));
     const first = -Math.min(...offsets);
     const end = channels - Math.max(...offsets);
@@ -265,7 +296,7 @@ export async function parseRecoveryWindows(buffer) {
 
 // Per detector and false-alarm rate: false alarms among the signal-free windows, and windows
 // flagged per class and strength; per class and strength, those flagged by both detectors.
-export function tally(key, scores, thresholds = RECOVERY_DATA.thresholds) {
+export function tally(key, scores, thresholds = RECOVERY_SPECS[RECOVERY_SPEC].thresholds) {
   const names = Object.keys(thresholds);
   const results = { signal_free: key.filter((s) => s.kind === 'none').length, false_alarms: {}, recovery: {}, both: {} };
   for (const rate of RATES) {
@@ -283,11 +314,12 @@ export function tally(key, scores, thresholds = RECOVERY_DATA.thresholds) {
 
 // How many of the published windows each detector flags with nothing injected, per rate. Each
 // unit's empty windows are a sample of these, so this is what combined false alarms converge to.
-export function emptyWindowFlags(data, thresholds = RECOVERY_DATA.thresholds) {
+export function emptyWindowFlags(data, spec = RECOVERY_SPEC) {
   const { windows, n, frames, channels } = data;
+  const { driftStep, thresholds } = RECOVERY_SPECS[spec];
   return Object.fromEntries(
     Object.entries(DETECTORS).map(([name, detect]) => {
-      const scores = detect(windows, n, frames, channels);
+      const scores = detect(windows, n, frames, channels, { driftStep });
       return [name, Object.fromEntries(RATES.map((rate) => [rate, scores.filter((v) => v > thresholds[name][rate]).length]))];
     }),
   );
@@ -297,8 +329,9 @@ export function emptyWindowFlags(data, thresholds = RECOVERY_DATA.thresholds) {
 // key is joined to their scores afterwards. onProgress(fraction, cells), if given, reports the
 // de-Doppler search's progress (most of the work) with the background windows just scored, for
 // display: the dealer's side knows them, the detectors don't.
-export function runRecoveryUnit(unit, data, { onProgress } = {}) {
-  const config = recoveryConfig(unit);
+export function runRecoveryUnit(unit, data, { spec = RECOVERY_SPEC, onProgress } = {}) {
+  const config = recoveryConfig(unit, spec);
+  const { driftStep } = RECOVERY_SPECS[spec];
   const { n, frames, channels } = data;
   const { windows, key } = deal(data.windows, n, frames, channels, design(config.per_cell, n), config.seed);
   let reported = 0;
@@ -306,15 +339,15 @@ export function runRecoveryUnit(unit, data, { onProgress } = {}) {
     onProgress(count / n, key.slice(reported, count).map((s) => s.background));
     reported = count;
   });
-  const scores = { dedoppler: dedoppler(windows, n, frames, channels, onScored), energy: energy(windows, n, frames, channels) };
+  const scores = { dedoppler: dedoppler(windows, n, frames, channels, { driftStep, onScored }), energy: energy(windows, n, frames, channels) };
   return { results: tally(key, scores, config.thresholds), key, scores };
 }
 
 // Each background window's outcome under one detector and false-alarm rate, as an index into
 // skymap.js's OUTCOMES: 0 empty, 1 signal found, 2 signal missed, 3 false alarm, 4 decoy
 // flagged, 5 decoy passed. Indexed by background window, which is the order along the band.
-export function windowOutcomes(key, scores, { detector = 'dedoppler', rate = '0.01' } = {}) {
-  const cut = RECOVERY_DATA.thresholds[detector][rate];
+export function windowOutcomes(key, scores, { detector = 'dedoppler', rate = '0.01', spec = RECOVERY_SPEC } = {}) {
+  const cut = RECOVERY_SPECS[spec].thresholds[detector][rate];
   const codes = new Uint8Array(key.length);
   key.forEach((spec, i) => {
     const flagged = scores[detector][i] > cut;
@@ -325,13 +358,13 @@ export function windowOutcomes(key, scores, { detector = 'dedoppler', rate = '0.
   return codes;
 }
 
-export function recoveryCard(unit, results, { seconds, started }) {
+export function recoveryCard(unit, results, { seconds, started, spec = RECOVERY_SPEC }) {
   return {
     format: 'eiathome-result',
     version: RECOVERY_CARD_VERSION,
-    spec: RECOVERY_SPEC,
+    spec,
     unit,
-    config: recoveryConfig(unit),
+    config: recoveryConfig(unit, spec),
     inputs: { windows_sha256: RECOVERY_DATA.sha256 },
     app: APP_VERSION,
     seconds,
@@ -342,17 +375,9 @@ export function recoveryCard(unit, results, { seconds, started }) {
 
 // ---------- checking cards, and combining them ----------
 
-function sameJSON(a, b) {
-  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((v, i) => sameJSON(v, b[i]));
-  if (a && typeof a === 'object') {
-    if (!b || typeof b !== 'object' || Array.isArray(b)) return false;
-    const keys = Object.keys(a);
-    return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && sameJSON(a[k], b[k]));
-  }
-  return a === b;
-}
-
 const SIGNAL_FREE = RECOVERY_DATA.shape[0] - KINDS.length * STRENGTHS.length * PER_CELL;
+
+const CARD_KEYS = ['format', 'version', 'spec', 'unit', 'config', 'inputs', 'app', 'seconds', 'started', 'results'];
 
 // Checks a recovery card's form and that its counts are possible. Returns a list of problems
 // (empty means valid). Ingestion also recomputes the unit: see verifyRecoveryCard.
@@ -361,13 +386,14 @@ export function validateRecoveryCard(card) {
   const fail = (message) => errors.push(message);
   if (card.format !== 'eiathome-result') fail('`format` must be "eiathome-result".');
   if (card.version !== RECOVERY_CARD_VERSION) fail(`\`version\` must be ${RECOVERY_CARD_VERSION}. Re-run the unit in the current Live Lab.`);
-  if (card.spec !== RECOVERY_SPEC) fail(`\`spec\` must be "${RECOVERY_SPEC}".`);
+  if (!isRecoverySpec(card.spec)) return [...errors, `\`spec\` must be one of ${Object.keys(RECOVERY_SPECS).join(', ')}.`];
   if (!Number.isInteger(card.unit) || card.unit < 0 || card.unit > MAX_UNIT) fail(`\`unit\` must be a whole number from 0 to ${MAX_UNIT}.`);
-  else if (!sameJSON(card.config, recoveryConfig(card.unit))) fail("`config` doesn't match the spec for this unit.");
+  else if (!sameJSON(card.config, recoveryConfig(card.unit, card.spec))) fail("`config` doesn't match the spec for this unit.");
   if (card.inputs?.windows_sha256 !== RECOVERY_DATA.sha256) fail("The background windows don't match the spec's.");
-  if (typeof card.app !== 'string' || card.app.length > 20) fail('`app` must be a short version string.');
+  if (unknownKeys(card, CARD_KEYS) || unknownKeys(card.inputs, ['windows_sha256'])) fail('The card has fields the spec doesn’t define.');
+  if (!isVersion(card.app)) fail('`app` must be a version like 0.4.0.');
   if (!Number.isFinite(card.seconds) || card.seconds < 0) fail('`seconds` must be a non-negative number.');
-  if (typeof card.started !== 'string' || Number.isNaN(Date.parse(card.started))) fail('`started` must be a date.');
+  if (!isIsoDate(card.started)) fail('`started` must be an ISO 8601 date in UTC, like 2026-10-27T00:00:00.000Z.');
 
   const r = card.results;
   const count = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
@@ -393,7 +419,7 @@ export function validateRecoveryCard(card) {
 
 // Recomputes the card's unit on the published windows: [] if its results match, else why not.
 export function verifyRecoveryCard(card, data) {
-  return sameJSON(runRecoveryUnit(card.unit, data).results, card.results) ? [] : ["The card's results don't match a recomputation of the unit on the published windows."];
+  return sameJSON(runRecoveryUnit(card.unit, data, { spec: card.spec }).results, card.results) ? [] : ["The card's results don't match a recomputation of the unit on the published windows."];
 }
 
 // 95% Wilson score interval for k successes in n trials.
@@ -405,12 +431,12 @@ export function wilson(k, n, z = 1.96) {
   return [Math.max(0, centre - half), Math.min(1, centre + half)];
 }
 
-// The counts of several units added up, one card per unit number (later cards for the same
-// unit repeat its injections, so they would count them twice). Returns { units, perCell,
+// The counts of several units of one spec added up, one card per unit number (later cards for the
+// same unit repeat its injections, so they would count them twice). Other specs' cards are left out. Returns { units, perCell,
 // signalFree, results } with results shaped like a card's.
-export function combine(cards) {
+export function combine(cards, spec = RECOVERY_SPEC) {
   const byUnit = new Map();
-  for (const card of cards) if (card.spec === RECOVERY_SPEC && !byUnit.has(card.unit)) byUnit.set(card.unit, card);
+  for (const card of cards) if (card.spec === spec && !byUnit.has(card.unit)) byUnit.set(card.unit, card);
   const add = (a, b) => (Array.isArray(a) ? a.map((v, i) => v + b[i]) : typeof a === 'object' ? Object.fromEntries(Object.keys(a).map((k) => [k, add(a[k], b[k])])) : a + b);
   const units = [...byUnit.values()];
   const results = units.length ? units.map((c) => c.results).reduce(add) : null;

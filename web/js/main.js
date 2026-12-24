@@ -1358,17 +1358,21 @@ function renderCombined() {
     return;
   }
   const runs = fromBrowser ? rc.results.map((card) => ({ card })) : rc.community;
-  const { units, perCell, signalFree, results } = combine(runs.map((r) => r.card));
+  // Each spec's search has its own drift grid and thresholds, so only one spec's units add up.
+  const current = runs.filter((r) => r.card.spec === RECOVERY_SPEC);
+  const count = (n, noun) => `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;
+  const earlier = runs.length - current.length;
+  const leftOut = earlier ? ` ${count(earlier, 'card')} from an earlier spec ${earlier === 1 ? 'is' : 'are'} left out.` : '';
+  const { units, perCell, signalFree, results } = combine(current.map((r) => r.card));
   if (!units) {
     clear();
-    status.textContent = fromBrowser ? 'No recovery units run in this browser yet.' : 'No recovery units submitted yet. Run one and submit its card to be the first.';
+    status.textContent = (fromBrowser ? 'No recovery units run in this browser yet.' : 'No recovery units submitted yet. Run one and submit its card to be the first.') + leftOut;
     return;
   }
-  const volunteers = new Set(runs.map((r) => r.submitted_by)).size;
-  const count = (n, noun) => `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;
-  status.textContent = fromBrowser
+  const volunteers = new Set(current.map((r) => r.submitted_by)).size;
+  status.textContent = (fromBrowser
     ? `${count(units, 'unit')} run in this browser: ${perCell.toLocaleString()} injections of each class at each strength.`
-    : `${count(units, 'unit')} from ${count(volunteers, 'volunteer')}, each recomputed when submitted: ${perCell.toLocaleString()} injections of each class at each strength.`;
+    : `${count(units, 'unit')} from ${count(volunteers, 'volunteer')}, each recomputed when submitted: ${perCell.toLocaleString()} injections of each class at each strength.`) + leftOut;
   if ($('tab-recovery').hidden) return;
   recoveryCharts($('rc-combined-charts'), results, perCell, rate);
   recoveryTable($('rc-combined-table'), results, perCell, signalFree, rate);
@@ -1402,7 +1406,7 @@ const statusOf = (card) => cardStatus(card, contributions.marks, contributions.a
 // Keeps a new card without dropping one that exists nowhere else. Returns true when the kept
 // cards are over their limit because none could be dropped.
 function keep(kind, card) {
-  const replaces = kind === 'recovery' ? (c) => c.unit === card.unit : undefined; // one card per recovery unit
+  const replaces = kind === 'recovery' ? (c) => c.spec === card.spec && c.unit === card.unit : undefined; // one card per recovery unit
   const { cards, full } = keepCard(keptCards(kind), card, KEEP[kind], (c) => safeToDrop(c, contributions.marks, contributions.accepted), replaces);
   if (kind === 'recovery') rc.results = cards;
   else if (kind === 'merge') mg.results = cards;

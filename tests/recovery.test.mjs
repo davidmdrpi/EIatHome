@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { extractCard, issueLink, validateCard } from '../web/js/community.js';
 import {
-  DETECTORS, KINDS, RECOVERY_DATA, STRENGTHS, combine, dedoppler, deal, design, draw, driftTrials, emptyWindowFlags, energy,
+  DETECTORS, KINDS, RECOVERY_DATA, RECOVERY_SPEC, RECOVERY_SPECS, STRENGTHS, combine, dedoppler, deal, design, draw, driftTrials, emptyWindowFlags, energy,
   parseRecoveryWindows, recoveryCard, recoveryConfig, render, runRecoveryUnit, verifyRecoveryCard,
 } from '../web/js/recovery.js';
 import { makeRng } from '../web/js/rng.js';
@@ -24,17 +24,22 @@ function noise(n, seed) {
   return Float32Array.from({ length: n * F * C }, () => rng.gauss());
 }
 
-const card = (unit, results) => recoveryCard(unit, results, { seconds: 0.6, started: '2026-10-27T00:00:00.000Z' });
+const card = (unit, results, spec) => recoveryCard(unit, results, { seconds: 0.6, started: '2026-10-27T00:00:00.000Z', spec });
 
-test('the spec pins the published windows and the thresholds set on the calibration scan', async () => {
-  const index = JSON.parse(file('index.json'));
-  assert.equal(RECOVERY_DATA.url, `data/recovery/${index.file}`);
-  assert.equal(RECOVERY_DATA.sha256, index.sha256);
-  assert.deepEqual(RECOVERY_DATA.shape, index.shape);
-  assert.equal(RECOVERY_DATA.step, index.step);
-  assert.deepEqual(RECOVERY_DATA.thresholds, index.thresholds);
+test('each spec pins the published windows and the thresholds set on the calibration scan', async () => {
   const data = await published();
-  assert.deepEqual([data.n, data.frames, data.channels], index.shape);
+  const indexes = { 'recovery/v0': 'index.json', 'recovery/v1': 'index-v1.json' };
+  assert.deepEqual(Object.keys(RECOVERY_SPECS), Object.keys(indexes));
+  for (const [spec, name] of Object.entries(indexes)) {
+    const index = JSON.parse(file(name));
+    assert.equal(RECOVERY_DATA.url, `data/recovery/${index.file}`);
+    assert.equal(RECOVERY_DATA.sha256, index.sha256);
+    assert.deepEqual(RECOVERY_DATA.shape, index.shape);
+    assert.equal(RECOVERY_DATA.step, index.step);
+    assert.deepEqual(RECOVERY_SPECS[spec].thresholds, index.thresholds);
+    assert.deepEqual([data.n, data.frames, data.channels], index.shape);
+    assert.match(index.detectors.dedoppler.drift_trials, new RegExp(` ${RECOVERY_SPECS[spec].driftStep} / frames apart`));
+  }
 
   const altered = Uint8Array.from(file('test.i8'));
   altered[1000] ^= 1;
@@ -90,22 +95,63 @@ test('the dealer gives detectors only windows in shuffled order, and the key reb
 test('the de-Doppler search equals a brute-force search over straight tracks, without wrapping', () => {
   const n = 4;
   const windows = noise(n, 2);
-  const brute = Array.from({ length: n }, (_, w) => {
-    let best = -Infinity;
-    for (const drift of driftTrials(F)) {
-      for (let s = 0; s < C; s++) {
-        const channels = Array.from({ length: F }, (_, t) => s + Math.round(drift * t));
-        if (channels.some((c) => c < 0 || c >= C)) continue;
-        best = Math.max(best, channels.reduce((sum, c, t) => sum + windows[w * F * C + t * C + c], 0));
+  for (const { driftStep } of Object.values(RECOVERY_SPECS)) {
+    const brute = Array.from({ length: n }, (_, w) => {
+      let best = -Infinity;
+      for (const drift of driftTrials(F, driftStep)) {
+        for (let s = 0; s < C; s++) {
+          const channels = Array.from({ length: F }, (_, t) => s + Math.round(drift * t));
+          if (channels.some((c) => c < 0 || c >= C)) continue;
+          best = Math.max(best, channels.reduce((sum, c, t) => sum + windows[w * F * C + t * C + c], 0));
+        }
       }
-    }
-    return best / Math.sqrt(F);
-  });
-  dedoppler(windows, n, F, C).forEach((v, w) => assert.ok(Math.abs(v - brute[w]) < 1e-9));
-  assert.equal(driftTrials(F).length, 99);
+      return best / Math.sqrt(F);
+    });
+    dedoppler(windows, n, F, C, { driftStep }).forEach((v, w) => assert.ok(Math.abs(v - brute[w]) < 1e-9));
+  }
+  assert.equal(driftTrials(F, 4).length, 99);
+  assert.equal(driftTrials(F, 1).length, 393);
+  assert.deepEqual(driftTrials(F), driftTrials(F, 1), 'the current spec’s grid is the default');
   // A zero-drift tone on whole channels, with no noise, scores its strength.
   const tone = Float32Array.from(render({ kind: 'stationary', strength: 10, drift: 0, start: 20, width: 1 }, F, C));
   assert.ok(Math.abs(dedoppler(tone, 1, F, C)[0] - 10) < 1e-5);
+});
+
+test('v1’s drift grid keeps most of a drifting line’s strength, wherever its drift falls between trials', () => {
+  // Lines one channel wide in each frame, with no noise: the score over the strength is the share
+  // the search keeps.
+  const kept = (driftStep) => {
+    const shares = [];
+    for (let i = 0; i <= 40; i++) {
+      const drift = -0.5 + i / 40;
+      const line = new Float32Array(F * C);
+      for (let t = 0; t < F; t++) line[t * C + Math.round(32 + drift * t)] = 10 / Math.sqrt(F);
+      shares.push(dedoppler(line, 1, F, C, { driftStep })[0] / 10);
+    }
+    return Math.min(...shares);
+  };
+  assert.ok(kept(4) < 0.6, `v0 keeps ${kept(4)} at worst`);
+  assert.ok(kept(1) > 0.75, `v1 keeps ${kept(1)} at worst`);
+});
+
+test('both specs deal a unit the same signals, and a card is recomputed under its own spec', async () => {
+  const data = await published();
+  const [v0, v1] = ['recovery/v0', 'recovery/v1'].map((spec) => runRecoveryUnit(3, data, { spec }));
+  assert.deepEqual(v1.key, v0.key, 'the same signals in the same windows');
+  assert.deepEqual(v1.scores.energy, v0.scores.energy);
+  assert.notDeepEqual(v1.results, v0.results);
+  assert.deepEqual(runRecoveryUnit(3, data).results, v1.results, 'new units run v1');
+  const old = card(3, v0.results, 'recovery/v0');
+  assert.equal(old.spec, 'recovery/v0');
+  assert.ok(!('drift_step' in old.config), 'v0 cards keep the config they were made with');
+  assert.deepEqual([validateCard(old), verifyRecoveryCard(old, data)], [[], []]);
+  assert.match(validateCard({ ...old, spec: 'recovery/v1' }).join(' '), /config/, 'one spec’s counts can’t be passed off as another’s');
+  assert.match(verifyRecoveryCard(card(3, v0.results), data).join(' '), /recomputation/);
+  // Each spec's units add up on their own.
+  const both = [old, card(3, v1.results), card(4, runRecoveryUnit(4, data).results)];
+  assert.equal(combine(both).units, 2);
+  assert.equal(combine(both, 'recovery/v0').units, 1);
+  assert.deepEqual(combine(both, 'recovery/v0').results.recovery, v0.results.recovery);
 });
 
 test('the energy score is standardized: zero mean and unit spread in Gaussian noise', () => {
@@ -144,6 +190,11 @@ test('cards that would not reproduce are rejected, by their form or by recomputa
   assert.match(validateCard(tampered((c) => (c.results.recovery.energy['0.01'].fsk[2] = 19))).join(' '), /recovery/);
   assert.match(validateCard(tampered((c) => (c.results.both['0.01'].tone[0] = 18))).join(' '), /consistent/);
   assert.match(validateCard(tampered((c) => (c.results.extra = 1))).join(' '), /signal_free, false_alarms/);
+  // Fields the spec doesn't define, and text where a version or a date belongs, aren't recorded.
+  assert.match(validateCard(tampered((c) => (c.note = 'see example.com'))).join(' '), /fields the spec doesn’t define/);
+  assert.match(validateCard(tampered((c) => (c.inputs.note = 'x'))).join(' '), /fields the spec doesn’t define/);
+  assert.match(validateCard(tampered((c) => (c.app = 'example.com'))).join(' '), /`app`/);
+  assert.match(validateCard(tampered((c) => (c.started = '1 Jan 2026 (see example.com)'))).join(' '), /`started`/);
   // Possible counts, but not this unit's: only recomputing the unit catches it.
   const plausible = tampered((c) => (c.results.false_alarms.dedoppler['0.01'] += 1));
   assert.deepEqual(validateCard(plausible), []);
@@ -176,5 +227,5 @@ test('a recovery card fits in the submit link, and ingestion reads it back', asy
   const { url, prefilled } = issueLink(c, 'https://github.com/davidmdrpi/EIatHome');
   assert.ok(prefilled);
   assert.deepEqual(extractCard(new URL(url).searchParams.get('body')), c);
-  assert.equal(new URL(url).searchParams.get('title'), 'Work unit result: recovery/v0 #3');
+  assert.equal(new URL(url).searchParams.get('title'), `Work unit result: ${RECOVERY_SPEC} #3`);
 });

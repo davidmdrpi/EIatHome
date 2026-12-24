@@ -20,9 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / "data" / "recovery"
 
 
-def javascript_unit(unit):
+def javascript_unit(unit, spec):
     """The JavaScript unit's results, each dealt window's spec, and the scores."""
-    run = subprocess.run(["node", str(ROOT / "tools" / "recovery_unit.mjs"), str(unit), "--details"],
+    run = subprocess.run(["node", str(ROOT / "tools" / "recovery_unit.mjs"), str(unit), "--details", "--spec", spec],
                          capture_output=True, text=True, check=True, cwd=ROOT)
     return json.loads(run.stdout)
 
@@ -30,17 +30,19 @@ def javascript_unit(unit):
 @unittest.skipIf(shutil.which("node") is None and not os.environ.get("CI"), "needs Node")
 class CrossCheckTests(unittest.TestCase):
     def test_python_and_javascript_units_deal_score_and_count_alike(self):
-        windows, index = browser.published()
-        for unit in (0, 41):
-            js = javascript_unit(unit)
-            results, key, scores = browser.run_unit(unit, windows, index["thresholds"])
-            # The same random stream draws the same signals into the same windows, exactly.
-            self.assertEqual(key, js["key"], unit)
-            for name, values in scores.items():
-                # Sums in a different order: equal to rounding.
-                np.testing.assert_allclose(values, js["scores"][name], rtol=0, atol=1e-9, err_msg=name)
-            self.assertEqual(results, js["results"], unit)
-            self.assertEqual(results["signal_free"], len(windows) - len(KINDS) * len(STRENGTHS) * browser.PER_CELL)
+        for spec in browser.SPECS:
+            windows, index = browser.published(spec=spec)
+            for unit in (0, 41):
+                js = javascript_unit(unit, spec)
+                self.assertEqual(js["spec"], spec)
+                results, key, scores = browser.run_unit(unit, windows, index["thresholds"], spec=spec)
+                # The same random stream draws the same signals into the same windows, exactly.
+                self.assertEqual(key, js["key"], unit)
+                for name, values in scores.items():
+                    # Sums in a different order: equal to rounding.
+                    np.testing.assert_allclose(values, js["scores"][name], rtol=0, atol=1e-9, err_msg=name)
+                self.assertEqual(results, js["results"], unit)
+                self.assertEqual(results["signal_free"], len(windows) - len(KINDS) * len(STRENGTHS) * browser.PER_CELL)
 
     def test_the_random_stream_is_rng_js(self):
         script = ("import { makeRng, deriveSeed } from './web/js/rng.js';"
@@ -59,10 +61,17 @@ class PublishedWindowTests(unittest.TestCase):
         self.assertEqual(index["shape"], [4096 // browser.STRIDE, 49, 64])
         self.assertEqual(index["test"]["sha256"], json.loads((ROOT / "tracks/recovery/backgrounds.json").read_text())["scans"]["test"]["sha256"])
         self.assertEqual(sorted(index["thresholds"]), ["dedoppler", "energy"])
+        # The specs share the windows and the energy detector. Only the drift grid and its thresholds differ.
+        _, earlier = browser.published(spec="recovery/v0")
+        self.assertEqual({**index, "thresholds": None, "detectors": None, "spec": None},
+                         {**earlier, "thresholds": None, "detectors": None, "spec": None})
+        self.assertEqual(index["thresholds"]["energy"], earlier["thresholds"]["energy"])
+        self.assertIn(" 1 / frames apart", index["detectors"]["dedoppler"]["drift_trials"])
+        self.assertIn(" 4 / frames apart", earlier["detectors"]["dedoppler"]["drift_trials"])
         steps = windows / browser.STEP
         np.testing.assert_array_equal(steps, np.round(steps))
         with tempfile.TemporaryDirectory() as tmp:
-            shutil.copy(browser.PUBLISHED / "index.json", tmp)
+            shutil.copy(browser.PUBLISHED / browser.SPECS[browser.SPEC][0], tmp)
             data = bytearray((browser.PUBLISHED / index["file"]).read_bytes())
             data[0] ^= 1
             (Path(tmp) / index["file"]).write_bytes(bytes(data))
@@ -77,10 +86,11 @@ class PublishedWindowTests(unittest.TestCase):
 
     @unittest.skipUnless((CACHE / "background-test.npy").exists(), "needs the background cache (python -m tracks.recovery.background)")
     def test_the_published_files_are_rebuilt_exactly_from_the_backgrounds(self):
-        data, index = browser.build(CACHE)
-        self.assertEqual(data, (browser.PUBLISHED / browser.DATA_FILE).read_bytes())
-        self.assertEqual(json.dumps(index, indent=1) + "\n", (browser.PUBLISHED / "index.json").read_text())
-        self.assertEqual(hashlib.sha256(data).hexdigest(), index["sha256"])
+        for spec, (name, _) in browser.SPECS.items():
+            data, index = browser.build(CACHE, spec)
+            self.assertEqual(data, (browser.PUBLISHED / browser.DATA_FILE).read_bytes())
+            self.assertEqual(json.dumps(index, indent=1) + "\n", (browser.PUBLISHED / name).read_text())
+            self.assertEqual(hashlib.sha256(data).hexdigest(), index["sha256"])
 
 
 if __name__ == "__main__":

@@ -277,7 +277,7 @@ stands and why: the checks it passed or failed, its replication, and for the che
 its merge. There's no server to run or pay for.
 
 The first browser work unit, `track-a/v0`, replicates the Hello, Voyager notebook. The second,
-`recovery/v0`, hides synthetic signals in real off-source data and measures which ones the
+`recovery/v1`, hides synthetic signals in real off-source data and measures which ones the
 de-Doppler and energy detectors find at a fixed false-alarm rate. Its cards are recomputed when
 submitted, and the Recovery tab adds units up into recovery curves per signal class. The third,
 `trackb-merge/v1`, trains Track B's token transformer from one pinned start in three sets of
@@ -358,6 +358,7 @@ EIatHome/
 - [x] Learned detectors in the recovery benchmark: Track A's next-frame GRU and the token model, scored against the baselines (issue #13, milestone 2)
 - [x] A browser work unit and a results page for signal recovery: the Live Lab's Recovery tab, with cards recomputed on submission (issue #13, milestone 3)
 - [x] Signal recovery across two observing sessions (2016 and 2020): in a quiet coarse channel, thresholds hold their false-alarm rate on the other session and overall recovery shows no significant difference (issue #13, milestone 4)
+- [x] A finer drift grid for the de-Doppler baseline, and `recovery/v1` in the Recovery tab: 94% of tones at SNR 7 instead of 74%, at the same false-alarm rate (issue #13, milestone 5)
 - [x] A second Voyager 1 session (2016) in the Live Lab's data, with every slice's pointing on the sky (manifest version 2)
 - [x] The Observatory viewport: a sky map that slews to each signal's pointing and zooms toward the telescope beam while a computation runs, with an observatory mode for leaving the tab running
 - [x] A review of the results computed in a browser, from the viewport and observatory mode: what each unit measured, which cards await submission, and which were accepted into the community results; cards that exist nowhere else are never dropped to make room

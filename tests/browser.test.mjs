@@ -647,8 +647,8 @@ test('a recovery unit runs in the browser, and its card passes the checks ingest
 
 test('community recovery units are combined once per unit, apart from the replicated units', async () => {
   const data = await recoveryWindows();
-  const run = (issue, by, unit) => ({ issue, submitted_by: by, submitted_at: '2026-10-27T01:00:00Z', card: recoveryCard(unit, runRecoveryUnit(unit, data).results, { seconds: 0.6, started: '2026-10-27T00:00:00.000Z' }) });
-  const results = [run(31, 'alice', 3), run(32, 'bob', 3), run(33, '<b>eve</b>', 8)];
+  const run = (issue, by, unit, spec) => ({ issue, submitted_by: by, submitted_at: '2026-10-27T01:00:00Z', card: recoveryCard(unit, runRecoveryUnit(unit, data, { spec }).results, { seconds: 0.6, started: '2026-10-27T00:00:00.000Z', spec }) });
+  const results = [run(31, 'alice', 3), run(32, 'bob', 3), run(33, '<b>eve</b>', 8), run(34, 'dan', 5, 'recovery/v0')];
   overrides.set('/data/community_results.json', JSON.stringify({ format: 'eiathome-community-results', version: 1, results }));
   try {
     const { page, errors } = await openLab();
@@ -657,7 +657,7 @@ test('community recovery units are combined once per unit, apart from the replic
     await page.waitForFunction(() => document.getElementById('community-status').textContent !== '', null, { timeout: 30000 });
     await page.click('.tabs button[data-tab="recovery"]');
     await page.waitForFunction(() => !document.getElementById('tab-recovery').hidden && document.querySelectorAll('#rc-combined-table tbody tr').length === 4, null, { timeout: 30000 });
-    assert.match(await page.textContent('#rc-combined-status'), /^2 units from 3 volunteers, each recomputed when submitted: 36 injections of each class at each strength/);
+    assert.match(await page.textContent('#rc-combined-status'), /^2 units from 3 volunteers, each recomputed when submitted: 36 injections of each class at each strength\. 1 card from an earlier spec is left out\.$/);
     const found = await page.$$eval('#rc-combined-table tbody tr', (trs) => trs.map((tr) => [...tr.cells].map((td) => td.textContent)));
     assert.match(found[0][1], / of 536: /, 'false alarms among both units’ empty windows');
     await page.waitForFunction(() => /flags \d+ of the 1,024 windows/.test(document.getElementById('rc-empty-note').textContent), null, { timeout: 30000 });
