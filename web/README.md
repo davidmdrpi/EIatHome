@@ -25,7 +25,8 @@ browsers don't run module workers from `file://` URLs.
 | File | What it does |
 |---|---|
 | `index.html`, `css/app.css` | Page structure and theme tokens (light and dark have separate, validated chart colours) |
-| `js/main.js` | UI: tabs, signal switcher, rendering, work units, slice loading |
+| `js/main.js` | The page's entry point: theme, tabs and start-up |
+| `js/ui/` | The page itself, one module per tab or panel: `live-lab.js` (signals, the random sky sample, Track A) with its `track-b.js` and `observatory.js`; `work-units.js`, `merge-units.js` and `community-results.js` (Work units); `recovery-tab.js`; `contributions-tab.js`; `data-tab.js`. `review.js` is the dialog for the cards kept in this browser, `workers.js` starts the workers and handles the engine's messages, and `common.js` holds the shared helpers and the page's state. Logic that can be tested without a page belongs in `js/`, not here |
 | `js/engine.worker.js` | Track A engine (module worker): builds snippets, trains the GRU, LSTM or causal-attention model with TensorFlow.js, computes baselines, gains, the hidden-state PCA and the drift probe. Also trains Track B's token model (GRU or transformer) |
 | `js/layers.js` | Model layers shared by Track A and Track B (causal attention, learned positions, layer normalization) and the token-model builder, importable outside the engine so tests can check them |
 | `js/models.js` | Model families and their parameter counts, so architectures can be compared at about the same size (Track A models, and Track B's token models) |
@@ -34,7 +35,7 @@ browsers don't run module workers from `file://` URLs.
 | `js/trackb-splits.js` | Track B's training, validation and test frames for each kind of family, split before anything is fitted |
 | `js/trackb.worker.js`, `js/trackb.js` | Track B: splits each family into training, validation and test segments, fits the k-means tokenizer and the shuffled and Markov-1 surrogates on the training split only (validation chooses the smoothing), adds shuffled letters for the Rosetta text, averages the surrogates' scores over several draws, and measures held-out cross-entropy, conditional entropy, mutual information, Zipf and compression without crossing a segment boundary |
 | `js/signals.js` | Signal families (four real-data ones: Voyager 1, off-source, SETI targets and blind windows; a reconstruction of the 1977 Wow! signal from its printout readings, 6EQUJ5; and the synthetic controls) and the Rosetta text; snippet normalization. A real family says how its windows were cut (on-target hit, off-source or random blind window) and which real family is its control |
-| `js/sample.js` | The random sky sample: picks a real slice that isn't the one already shown, half the time a signal (Voyager 1 or a SETI target's hit) and half the time a control (blind window or off-source, a quarter each), names its sky-map target, and writes its card (source, telescope, MJD, centre frequency, drift and SNR, and how the window was cut) and captions ("Tau Ceti · 3285.618 MHz · Parkes"). `main.js` then selects its family, flies the map to it, shows the slice's spectrogram in the map's card and in Section 1, and runs Track A (with the sample in the waterfall), Track B's tokens and, once Track A is done, the token model. Both tracks score the sample itself, in a highlighted "This sample" row under its family's averages and a callout: Track A its prediction gains and residual error, Track B the cross-entropy of its tokens under the n-gram model and the token model |
+| `js/sample.js` | The random sky sample: picks a real slice that isn't the one already shown, half the time a signal (Voyager 1 or a SETI target's hit) and half the time a control (blind window or off-source, a quarter each), names its sky-map target, and writes its card (source, telescope, MJD, centre frequency, drift and SNR, and how the window was cut) and captions ("Tau Ceti · 3285.618 MHz · Parkes"). `ui/live-lab.js` then selects its family, flies the map to it, shows the slice's spectrogram in the map's card and in Section 1, and runs Track A (with the sample in the waterfall), Track B's tokens and, once Track A is done, the token model. Both tracks score the sample itself, in a highlighted "This sample" row under its family's averages and a callout: Track A its prediction gains and residual error, Track B the cross-entropy of its tokens under the n-gram model and the token model |
 | `js/slices.js` | Loads real-data micro-slices (`data/slices/`) or user-dropped files, verifies their SHA-256 and computes the dataset identity |
 | `js/splits.js` | Groups a real family's slices into observing sessions and keeps training and evaluation on different sessions |
 | `js/workunits.js` | Versioned work-unit specs (`track-a/v0`; the recovery and merge specs live in `js/recovery.js` and `js/merge.js`). A `track-a/v0` unit reads only the slices of its spec's families (`specSlices`), so slices of later families leave its inputs and dataset id alone |
@@ -166,7 +167,7 @@ headless Chromium. It checks that:
 
 CI runs both on every pull request.
 
-Build table cells with `textContent` (see `makeRow` in `js/main.js`). Never put text from a
+Build table cells with `textContent` (see `makeRow` in `js/ui/common.js`). Never put text from a
 manifest, a file or browser storage into `innerHTML`.
 
 ## Common changes
@@ -179,7 +180,7 @@ manifest, a file or browser storage into `innerHTML`.
   Wow! signal's two fields have.
 - **Add a Track B metric:** write it in `js/trackb.js` so that it takes an array of token
   segments and never looks across their boundaries, compute it for every stream in
-  `analyzeSplits()`, and plot it in `renderTrackB()` in `js/main.js`. Anything fitted (like a
+  `analyzeSplits()`, and plot it in `renderTrackB()` in `js/ui/track-b.js`. Anything fitted (like a
   codebook or a surrogate) must use the training split only.
 - **Rebuild the sky data:** `python tools/build_sky.py` (it downloads d3-celestial from npm and
   checks it against its published hash); `--check` compares a rebuild with the committed files.

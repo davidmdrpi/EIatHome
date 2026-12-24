@@ -10,7 +10,7 @@ import { mjdDate } from './splits.js';
 export const located = (slice) => Number.isFinite(slice?.source?.sky?.ra_hours) && Number.isFinite(slice?.source?.sky?.dec_deg);
 
 // The sky map target a slice belongs to: one per family, pointing and date (see pointings() in
-// main.js). null for a slice without a pointing.
+// ui/observatory.js). null for a slice without a pointing.
 export function pointingId(slice) {
   if (!located(slice)) return null;
   const sky = slice.source.sky;
