@@ -73,7 +73,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
-      - run: python -m pip install 'numpy>=1.24' 'h5py>=3.8' 'hdf5plugin>=4.1'
+      - run: python -m pip install -c tools/constraints.txt numpy h5py hdf5plugin
       - run: python -m unittest discover -s tests -p 'test_extract_slices.py' -v
 
   signal-recovery:
@@ -88,7 +88,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - run: python -m pip install 'numpy>=1.24,<3'
+      - run: python -m pip install -c tools/constraints.txt numpy
       - run: python -m unittest discover -s tests -p 'test_recovery.py' -v
       - run: python -m unittest discover -s tests -p 'test_recovery_browser.py' -v
       - run: python -m unittest discover -s tests -p 'test_recovery_sessions.py' -v

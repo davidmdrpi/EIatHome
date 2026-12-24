@@ -3,7 +3,21 @@
 # A new torch or NumPy release can move scores slightly, which would change replication
 # outcomes and fail the replays, so these move only when this file does.
 #
+# Everything torch brings with it is pinned too, because the coordinator's jobs can write to main:
+# a new release of any of these packages reaches them only through a change to this file.
+#
 #   python -m pip install -c tracks/llm/constraints.txt torch --index-url https://download.pytorch.org/whl/cpu
 #   python -m pip install -c tracks/llm/constraints.txt -r tracks/llm/requirements.txt
 torch==2.15.0
 numpy==2.5.5
+
+# What torch 2.15.0 (CPU, Linux) depends on.
+filelock==4.6.1
+fsspec==2026.9.0
+jinja2==3.1.6
+MarkupSafe==3.0.3
+mpmath==1.3.0
+networkx==3.7
+setuptools==78.1.0
+sympy==1.14.0
+typing-extensions==4.16.0
