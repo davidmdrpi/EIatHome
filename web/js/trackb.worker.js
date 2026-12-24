@@ -65,6 +65,7 @@ async function analyze({ family, k: requested, nFrames, seed, text, sample = nul
   const { probe, ...result } = await analyzeSplits(frameSplits, { k, dim: C, rng, control, tokenizer, probe: focus?.frames ?? null });
   if (tokenizer) notes.push(`Pinned tokens (${ANCHOR.id}): token 0 is a frame with no channel at 6 noise sigma, and the others are the 2-channel bin of the brightest channel. Nothing is fitted, so every run gets the same tokens, and the token transformer starts from the anchor’s θ₀.`);
   if (result.sizes.test.targets < 200) notes.push(`Only ${result.sizes.test.targets} test tokens are scored, so treat small differences as noise.`);
+  if (result.draws > 1) notes.push(`The shuffled and Markov-1 scores are means over ${result.draws} random draws.`);
   if (result.control) {
     result.control.family = controlFamily;
     notes.push(`The ${familyById[controlFamily].label} row scores that family’s frames with this family’s tokenizer and models, as a control.`);

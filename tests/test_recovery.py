@@ -12,7 +12,7 @@ from unittest import mock
 import numpy as np
 
 from tracks.recovery import background
-from tracks.recovery.detectors import dedoppler, drift_trials, energy
+from tracks.recovery.detectors import DETECTORS, dedoppler, dedoppler_fine, drift_trials, energy
 from tracks.recovery.inject import DECOYS, KINDS, SIGNALS, STRENGTHS, deal, design, draw, render
 from tracks.recovery import run
 from tracks.recovery.run import code_identity, evaluate, threshold, wilson
@@ -122,10 +122,10 @@ class DealerTests(unittest.TestCase):
 
 
 class DetectorTests(unittest.TestCase):
-    def reference(self, window):
+    def reference(self, window, step):
         """Every straight track inside the window, by explicit loops."""
         best = -np.inf
-        for drift in drift_trials(FRAMES):
+        for drift in drift_trials(FRAMES, step=step):
             offsets = [round(drift * t) for t in range(FRAMES)]
             for c in range(CHANNELS):
                 if all(0 <= c + o < CHANNELS for o in offsets):
@@ -138,10 +138,21 @@ class DetectorTests(unittest.TestCase):
         windows[2] = 0
         for t in range(FRAMES):
             windows[2, t, (50 + t) % CHANNELS] = 1
-        scores = dedoppler(windows)
-        for window, score in zip(windows, scores):
-            self.assertAlmostEqual(score, self.reference(window), places=9)
-        self.assertLess(scores[2], 14 / np.sqrt(FRAMES) + 1e-9, "only the 14 frames inside the window count")
+        for detect, step in ((dedoppler, 4), (dedoppler_fine, 1)):
+            scores = detect(windows)
+            for window, score in zip(windows, scores):
+                self.assertAlmostEqual(score, self.reference(window, step), places=9)
+            self.assertLess(scores[2], 14 / np.sqrt(FRAMES) + 1e-9, "only the 14 frames inside the window count")
+
+    def test_the_fine_grid_keeps_the_strength_the_coarse_one_loses_between_trials(self):
+        # One-channel lines at drifts that fall anywhere between trials: the share of their strength found.
+        lines = np.zeros((41, FRAMES, CHANNELS), dtype=np.float32)
+        for i, line in enumerate(lines):
+            for t in range(FRAMES):
+                line[t, round(32 + (-0.5 + i / 40) * t)] = 1 / np.sqrt(FRAMES)
+        self.assertLess(dedoppler(lines).min(), 0.6)
+        self.assertGreater(dedoppler_fine(lines).min(), 0.75)
+        self.assertEqual((len(drift_trials(49)), len(drift_trials(49, step=1))), (99, 393))
 
     def test_dedoppler_recovers_a_tone_near_its_strength(self):
         tone = lambda drift, start: render({"kind": "tone", "strength": 10.0, "drift": drift, "start": start, "width": 1.0}, FRAMES, CHANNELS)
@@ -183,9 +194,10 @@ class ScoringTests(unittest.TestCase):
         calibration, test = noise(1500, 6), noise(1500, 7)
         report, blinded = evaluate(calibration, test, seed=0, per_cell=12)
         self.assertEqual(report["windows"]["test_signal_free"], 1500 - 12 * len(KINDS) * len(STRENGTHS))
-        for name, detect in (("dedoppler", dedoppler), ("energy", energy)):  # set on the calibration scan alone
+        self.assertEqual(list(report["thresholds"]), list(DETECTORS))
+        for name, detect in DETECTORS.items():  # set on the calibration scan alone
             self.assertEqual(report["thresholds"][name], {f"{r:g}": threshold(detect(calibration), r) for r in (0.01, 0.001)})
-        for name in ("dedoppler", "energy"):
+        for name in DETECTORS:
             for label, fa in report["false_alarms"][name].items():
                 self.assertLessEqual(fa["interval"][0], float(label) * 2, f"{name} {label}")
         dd, en = report["recovery"]["dedoppler"]["0.01"], report["recovery"]["energy"]["0.01"]

@@ -1,0 +1,136 @@
+{
+ "format": "eiathome-count-baseline",
+ "version": 1,
+ "baseline": "signal-lm-counts/v0",
+ "anchor": "v4",
+ "post_hoc": "Added and scored after both benchmarks' test scores were published; six n-gram models were scored on both test sets first.",
+ "components": [
+  "uniform",
+  "frequency",
+  "pair",
+  "shift",
+  "recency",
+  "drift"
+ ],
+ "iterations": 500,
+ "benchmarks": {
+  "signal-lm-sessions-bench/v0": {
+   "dataset_sha256": "4d6f46ef9687f890b09543a43e3be96d5512878b3830d589fea647cee21c8d32",
+   "split_sha256": "4023ba4f1795914b34aced6b093da765a2680554d8bb74f62dcd4fb32decc418",
+   "training_sessions": 23,
+   "weights": {
+    "uniform": 0.007164889627658639,
+    "frequency": 4.7208837232127186e-54,
+    "pair": 0.2773463645850332,
+    "shift": 0.18502818946035532,
+    "recency": 0.46309761446686837,
+    "drift": 0.06736294186008378
+   },
+   "validation": 1.266793394452952,
+   "test": 1.2163087946655455,
+   "test_worst_session": 2.2667576646471996,
+   "test_sessions": [
+    1.1636567447981412,
+    0.22016653312433979,
+    0.5151018567147957,
+    0.8429102337946469,
+    2.2667576646471996,
+    0.920051673681428,
+    1.0497526600233018
+   ],
+   "control": 0.23713290827024383,
+   "against": {
+    "report_sha256": "c01ae2f3fa04d9d8866fa063c2b8a6c4cbe33be035468c5bce2581bf2e376102",
+    "arms": {
+     "best worker, chosen on validation": {
+      "validation": 1.5579560162010466,
+      "test": 1.3436383336055233,
+      "sessions_where_counts_do_better": 4,
+      "sessions": 7
+     },
+     "one-shot plain average": {
+      "validation": 1.6477668381147248,
+      "test": 1.4995592011220815,
+      "sessions_where_counts_do_better": 5,
+      "sessions": 7
+     },
+     "10 rounds of plain averaging": {
+      "validation": 1.557907810651878,
+      "test": 1.358149490796901,
+      "sessions_where_counts_do_better": 4,
+      "sessions": 7
+     },
+     "one model on all training sessions, from θ₀": {
+      "validation": 1.4728373321862207,
+      "test": 1.3383394538604687,
+      "sessions_where_counts_do_better": 4,
+      "sessions": 7
+     }
+    }
+   }
+  },
+  "signal-lm-sessions-bench/v1": {
+   "dataset_sha256": "f8deb76325b58c0ce5faa8e6e66c26519858ade7259a8b820dd5ddf1f17c8dd0",
+   "split_sha256": "df8ceba04c06ba04843d043e6ed699f168587dd57a9d9239bb7af86f4ccd38c5",
+   "training_sessions": 44,
+   "weights": {
+    "uniform": 0.002820543587020659,
+    "frequency": 3.8826514429873624e-33,
+    "pair": 0.3597506641756242,
+    "shift": 0.17984705294482872,
+    "recency": 0.4252884766197794,
+    "drift": 0.0322932626727469
+   },
+   "validation": 1.2700636762816382,
+   "test": 1.1040237822599521,
+   "test_worst_session": 5.250957926393135,
+   "test_sessions": [
+    1.1809761828377952,
+    2.1244802311969284,
+    0.24703634369111663,
+    0.38370007279615437,
+    0.5939474626010294,
+    2.0992694411990276,
+    1.0300352645143291,
+    1.6590665508654874,
+    0.32187519710207596,
+    2.0450138083206584,
+    1.0080781570599042,
+    0.40188779717893214,
+    0.34904628708830937,
+    0.6265458071211689,
+    5.250957926393135
+   ],
+   "control": 0.308409973549998,
+   "against": {
+    "report_sha256": "cc6d13aeb12290eb3a97f881526c76cd3ab72e8b86eb18c6eef0884d8ebda48d",
+    "arms": {
+     "best worker, chosen on validation": {
+      "validation": 1.361256262443405,
+      "test": 1.1700437798847092,
+      "sessions_where_counts_do_better": 7,
+      "sessions": 15
+     },
+     "one-shot plain average": {
+      "validation": 1.3221155140861747,
+      "test": 1.119733379520494,
+      "sessions_where_counts_do_better": 7,
+      "sessions": 15
+     },
+     "10 rounds of plain averaging": {
+      "validation": 1.3125330610525807,
+      "test": 1.106501811195514,
+      "sessions_where_counts_do_better": 7,
+      "sessions": 15
+     },
+     "one model on all training sessions, from θ₀": {
+      "validation": 1.30790383273547,
+      "test": 1.0916521134370016,
+      "sessions_where_counts_do_better": 6,
+      "sessions": 15
+     }
+    }
+   }
+  }
+ }
+}

@@ -73,6 +73,9 @@ but partial or unattested directory fails. Remove `--allow-absent` from CI when 
 - Validation-selected picks against training-target-weighted FedAvg, the validation-selected
   worker, random search and coordinate search. Keep the four-model specialist bank separate
   from single-model merges. Hindsight-best worker is a descriptive reference, never a selector.
+- The count-based mixture ([BENCHMARK.md](BENCHMARK.md#the-count-based-baseline), 1.104 on v1's
+  test) as a reference beside the arms. It isn't part of the frozen protocol and was scored after
+  v1's session-benchmark scores were published, so label it post hoc.
 - Test bits, per-session differences, worst session and blind-window controls. Report seeds
   individually and averaged. Fifteen sessions measured across three seeds are fifteen independent
   session units, not forty-five independent observations.

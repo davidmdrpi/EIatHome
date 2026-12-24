@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { MAX_CARD_BYTES, MAX_ISSUE_URL, extractCard, issueLink, submissionText, summarize, validateCard } from '../web/js/community.js';
+import { AGREEMENT_TOLERANCE, MAX_CARD_BYTES, MAX_ISSUE_URL, agreeingRuns, extractCard, issueLink, submissionText, summarize, validateCard, verifyLabCard } from '../web/js/community.js';
 import { parseRecoveryWindows, recoveryCard, runRecoveryUnit } from '../web/js/recovery.js';
 import { describeDataset } from '../web/js/slices.js';
 import { specSlices } from '../web/js/workunits.js';
@@ -42,6 +42,86 @@ test('cards that would not replicate are rejected', async () => {
   assert.match(validateCard(withWow).join(' '), /families. must be exactly: tone, pulsed, sweep, rosetta, randfsk, noise/);
 });
 
+test('a card can’t carry impossible values, or anything its spec doesn’t define', async () => {
+  const problems = async (change, options) => {
+    const card = await makeCard(7, options);
+    change(card);
+    return validateCard(card, { published: options?.dataset ?? null }).join(' ');
+  };
+  // A gain or an R² is at most 1, and errors and losses aren't negative.
+  assert.match(await problems((c) => (c.metrics.prediction_gain.tone.gru = 42)), /prediction_gain\.tone.*at most 1/);
+  assert.match(await problems((c) => (c.metrics.gru_gain_frames_shuffled.noise = 1.01)), /gru_gain_frames_shuffled\.noise/);
+  assert.match(await problems((c) => (c.metrics.drift_probe.r2_synthetic = 7)), /R² values of at most 1/);
+  assert.match(await problems((c) => (c.metrics.drift_probe.mae_hz_per_s_synthetic = -0.1)), /errors of at least 0/);
+  assert.match(await problems((c) => (c.metrics.final_train_loss = -1)), /final_train_loss/);
+  assert.equal(await problems((c) => (c.metrics.drift_probe.r2_synthetic = null)), '', 'a probe value the engine couldn’t compute');
+  assert.equal(await problems((c) => (c.metrics.prediction_gain.tone.gru = -30)), '', 'a bad model can be any amount worse');
+  // The parameter count follows from the unit's hidden size: 11,424 at 32.
+  assert.match(await problems((c) => (c.parameters = 1)), /`parameters` must be 11424/);
+
+  // Unknown fields are refused wherever they are, and never repeated in the reply.
+  const dataset = { datasetId: 'abc', families: ['voyager'] };
+  const readout = { group: 'carrier', measured_hz_per_s: -0.43, readout_hz_per_s: -0.38, readout_sd: 0.04, untrained_readout_hz_per_s: 0.01 };
+  assert.equal(await problems((c) => (c.metrics.drift_probe.voyager = [readout]), { dataset }), '');
+  for (const [change, options] of [
+    [(c) => (c.note = 'visit example.com')],
+    [(c) => (c.inputs.note = 'visit example.com')],
+    [(c) => (c.inputs.rosetta_corpus.url = 'visit example.com')],
+    [(c) => (c.inputs.slices.url = 'visit example.com'), { dataset }],
+    [(c) => (c.metrics.accuracy = 0.9)],
+    [(c) => (c.metrics.prediction_gain.wow = { persistence: 0, linear: 0, gru: 0 })],
+    [(c) => (c.metrics.prediction_gain.tone.note = 'visit example.com')],
+    [(c) => (c.metrics.drift_probe.voyager = [{ ...readout, note: 'visit example.com' }]), { dataset }],
+    [(c) => (c.families = c.families.map((f, i) => (i ? f : { f }))), {}],
+  ]) {
+    const found = await problems(change, options);
+    assert.match(found, /has fields its spec doesn't define/, change.toString());
+    assert.doesNotMatch(found, /example/);
+  }
+  assert.match(await problems((c) => (c.metrics.drift_probe.voyager = [{ ...readout, group: '<b>example.com</b>' }]), { dataset }), /needs a group name/);
+  assert.match(await problems((c) => (c.inputs.slices.slices = ['see https://example.com']), { dataset }), /list of slice ids/);
+  for (const key of ['app', 'tfjs']) assert.match(await problems((c) => (c[key] = 'example.com')), new RegExp(`\`${key}\``));
+  assert.match(await problems((c) => (c.started = '1 Jan 2026 (visit example.com)')), /`started`/);
+});
+
+test('a missing or mistyped value anywhere in a Track A card is checked, never thrown on', async () => {
+  const { card: valid, published } = await publishedCard(7);
+  assert.deepEqual(validateCard(valid, { published }), []);
+  const paths = (value, prefix = []) =>
+    value && typeof value === 'object' ? [prefix, ...Object.keys(value).flatMap((key) => paths(value[key], [...prefix, key]))] : [prefix];
+  const optional = /^inputs\.slices$|^metrics\.drift_probe\.(r2|mae|untrained)|^metrics\.drift_probe\.voyager\.\d\.\w+_/; // null means no slices, or no value
+  for (const path of paths(valid).filter((p) => p.length)) {
+    for (const bad of [null, 'x', ['x'], { x: 1 }]) {
+      const card = structuredClone(valid);
+      path.slice(0, -1).reduce((o, key) => o[key], card)[path.at(-1)] = bad;
+      let errors;
+      assert.doesNotThrow(() => (errors = validateCard(card, { published })), `${path.join('.')} = ${JSON.stringify(bad)}`);
+      // One slice id for another has the right form: recomputing the unit is what catches it.
+      const allowed = (bad === null && optional.test(path.join('.'))) || (bad === 'x' && /^inputs\.slices\.slices\.|group$/.test(path.join('.')))
+        || (Array.isArray(bad) && path.join('.') === 'inputs.slices.slices');
+      if (!allowed) assert.ok(errors.length, `${path.join('.')} = ${JSON.stringify(bad)} is rejected`);
+    }
+  }
+});
+
+test('a card matches a recomputation of its unit within the tolerance, on the same inputs', async () => {
+  const truth = await makeCard(7);
+  const off = async (shift) => verifyLabCard(await makeCard(7, { shift, backend: 'webgl', started: '2026-10-27T00:00:00.000Z' }), truth);
+  assert.deepEqual(await off(0), []);
+  assert.deepEqual(await off(0.015), []);
+  assert.match((await off(0.05)).join(' '), /^A recomputation of this unit differs by more than 0\.02 on \d+ metric\(s\), the most on `metrics\..+` \(by 0\.0500\)\. A GPU can compute less precisely: try the WebAssembly backend\.$/);
+  assert.match(verifyLabCard(await makeCard(7, { shift: 0.05 }), truth).join(' '), /\(by 0\.0500\)\.$/, 'no GPU to blame');
+  const missing = structuredClone(truth);
+  missing.metrics.drift_probe.r2_synthetic = null;
+  assert.match(verifyLabCard(missing, truth).join(' '), /r2_synthetic` \(missing in one of them\)/);
+  const otherInputs = structuredClone(truth);
+  otherInputs.inputs.slices = { dataset_id: 'abc', slices: [] };
+  assert.match(verifyLabCard(otherInputs, truth).join(' '), /inputs, families or readout groups/);
+  const reordered = structuredClone(truth);
+  reordered.families.reverse();
+  assert.deepEqual(verifyLabCard(reordered, truth), []);
+});
+
 test('a card on the published slices must cover each of their families', async () => {
   const published = { datasetId: 'abc', families: ['voyager', 'offsource'] };
   assert.deepEqual(validateCard(await makeCard(7, { dataset: published }), { published }), []);
@@ -53,7 +133,7 @@ test('a card with a field the Live Lab doesn’t write is refused, without namin
   const extra = await makeCard(7);
   extra.note = '<script>alert(1)</script>';
   const errors = validateCard(extra);
-  assert.deepEqual(errors, ['The card has 1 field(s) that a `track-a/v0` card doesn\'t. Re-run the unit in the current Live Lab.']);
+  assert.deepEqual(errors, ['The card has fields its spec doesn\'t define.']);
   // A spec that names a property every object has is just an unknown spec.
   const odd = { ...(await makeCard(7)), spec: 'constructor' };
   assert.doesNotThrow(() => validateCard(odd));
@@ -122,10 +202,12 @@ test('the text pasted for a large card is compact, so ingestion accepts a card i
   const { url, prefilled } = issueLink(card, 'https://github.com/davidmdrpi/EIatHome');
   assert.equal(prefilled, false);
   // The exact issue a volunteer posts, through the ingestion script.
+  const truth = join(mkdtempSync(join(tmpdir(), 'eiathome-truth-')), 'card.json');
+  writeFileSync(truth, JSON.stringify(card));
   const issue = (number, text) => ({ number, user: { login: 'alice' }, created_at: '2026-10-26T01:00:00Z',
     body: issueBody(url).replace('```json\n\n```', `\`\`\`json\n${text}\n\`\`\``) });
   const dir = mkdtempSync(join(tmpdir(), 'eiathome-ingest-'));
-  const accepted = ingest(dir, issue(20, submissionText(card)));
+  const accepted = ingest(dir, issue(20, submissionText(card)), { EIATHOME_FAKE_CARD: truth });
   assert.equal(accepted.status, 'status=accepted', accepted.comment);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'results.json'), 'utf8')).results[0].card, card);
   const pretty = ingest(dir, issue(21, JSON.stringify(card, null, 2)));
@@ -149,14 +231,39 @@ test('replication counts volunteers whose runs agree', async () => {
   assert.deepEqual(leaderboard.find((p) => p.volunteer === 'alice'), { volunteer: 'alice', units: 1, replicated: 1 });
 });
 
-function ingest(dir, issue) {
+test('one run that disagrees can’t undo a replicated unit, but half of the runs can', async () => {
+  const run = async (issue, by, shift = 0) => ({ issue, submitted_by: by, card: await makeCard(4, { shift }) });
+  const honest = await Promise.all(['ann', 'ben', 'cat', 'dan', 'eve', 'fay', 'gus', 'hal', 'ian'].map((by, i) => run(i + 1, by, 0.001 * i)));
+  let { units: [unit], leaderboard } = summarize([await run(0, 'mallory', 0.5), ...honest]);
+  assert.equal(unit.status, 'replicated');
+  assert.equal(unit.agreeing.length, 9);
+  assert.deepEqual(unit.outliers, ['mallory']);
+  const replicated = Object.fromEntries(leaderboard.map((p) => [p.volunteer, p.replicated]));
+  assert.deepEqual([replicated.ann, replicated.mallory], [1, 0], 'the run that disagrees isn’t counted');
+
+  const status = async (...shifts) => summarize(await Promise.all(shifts.map((shift, i) => run(i, `v${i}`, shift)))).units[0].status;
+  assert.equal(await status(0), 'single');
+  assert.equal(await status(0, 0.01), 'replicated');
+  assert.equal(await status(0, 0.5), 'disagree');
+  assert.equal(await status(0, 0, 0.5), 'replicated', 'two of three');
+  assert.equal(await status(0, 0, 0.5, 0.5), 'disagree', 'two against two isn’t a majority');
+  assert.equal(await status(0, 0.3, 0.6), 'disagree', 'no two agree');
+  // Agreement isn't transitive: 0 and 0.03 are both within 0.02 of 0.015, but not of each other.
+  assert.equal(AGREEMENT_TOLERANCE, 0.02);
+  const chain = await Promise.all([0, 0.015, 0.03].map((shift, i) => run(i, `v${i}`, shift)));
+  assert.equal(agreeingRuns(chain).length, 2, 'every two runs of the group agree');
+  assert.equal(await status(0, 0.015, 0.03), 'replicated');
+  assert.equal(await status(0, 0.015, 0.03, 0.5), 'disagree');
+});
+
+function ingest(dir, issue, env = {}) {
   const event = join(dir, `event-${issue.number}.json`);
   const comment = join(dir, 'comment.md');
   const output = join(dir, 'output.txt');
   writeFileSync(event, JSON.stringify({ issue }));
   writeFileSync(output, '');
   const run = spawnSync(process.execPath, ['tools/ingest_result.mjs', event, comment, join(dir, 'results.json'), 'web/data/slices'], {
-    env: { ...process.env, GITHUB_OUTPUT: output },
+    env: { ...process.env, EIATHOME_TRACK_A: 'tests/fake_track_a_unit.mjs', GITHUB_OUTPUT: output, ...env },
     encoding: 'utf8',
   });
   return { code: run.status, status: readFileSync(output, 'utf8').trim(), comment: readFileSync(comment, 'utf8') };
@@ -193,6 +300,43 @@ test('the ingestion script records valid cards once and explains rejections', as
 
   const stored = JSON.parse(readFileSync(join(dir, 'results.json'), 'utf8'));
   assert.deepEqual(stored.results.map((r) => [r.issue, r.submitted_by]), [[10, 'alice'], [13, 'bob']]);
+});
+
+test('a Track A card is recorded only if a recomputation of its unit gives its metrics', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'eiathome-ingest-'));
+  const log = join(dir, 'runs.jsonl');
+  const env = { EIATHOME_FAKE_LOG: log, GH_TOKEN: 'secret' };
+  const runs = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
+
+  const forged = ingest(dir, await issueWith(50, 'mallory', 4, 0.1), env);
+  assert.equal(forged.status, 'status=rejected');
+  assert.match(forged.comment, /A recomputation of this unit differs by more than 0\.02 on \d+ metric\(s\)/);
+  assert.ok(!existsSync(join(dir, 'results.json')), 'nothing is stored');
+
+  const honest = ingest(dir, await issueWith(51, 'alice', 4, 0.01), env);
+  assert.equal(honest.status, 'status=accepted', honest.comment);
+  assert.match(honest.comment, /The unit was recomputed, and every metric is within 0\.02 of this card's/);
+  const [stored] = JSON.parse(readFileSync(join(dir, 'results.json'), 'utf8')).results;
+  assert.equal(stored.recomputed_within, 0.01);
+
+  // On the published slices if the card used them, and never with the workflow's token.
+  const published = await describeDataset(await publishedSlices());
+  assert.equal(ingest(dir, await issueWith(52, 'bob', 5, 0, undefined, published), env).status, 'status=accepted');
+  assert.deepEqual(runs(), [
+    { unit: 4, data: '--synthetic', token: false }, { unit: 4, data: '--synthetic', token: false }, { unit: 5, data: '--slices', token: false },
+  ]);
+
+  // A duplicate or a card that fails the quick checks isn't worth a recomputation.
+  assert.equal(ingest(dir, await issueWith(53, 'alice', 4, 0.01, '2026-10-28T00:00:00.000Z'), env).status, 'status=duplicate');
+  const impossible = await issueWith(54, 'carol', 6);
+  impossible.body = impossible.body.replace('"backend": "wasm"', '"backend": "abacus"');
+  assert.equal(ingest(dir, impossible, env).status, 'status=rejected');
+  assert.equal(runs().length, 3);
+
+  // If the recomputation itself fails, the card isn't refused: the issue is retried.
+  const failed = ingest(dir, await issueWith(55, 'dave', 8), { ...env, EIATHOME_FAKE_FAIL: '1' });
+  assert.equal(failed.status, 'status=error');
+  assert.match(failed.comment, /couldn't be recomputed/);
 });
 
 test('the reply describes the accepted card’s own dataset, not an older one for the same unit', async () => {

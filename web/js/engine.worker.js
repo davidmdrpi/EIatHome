@@ -32,6 +32,11 @@ let stopRequested = false;
 let busy = false;
 
 const post = (msg, transfer) => self.postMessage(msg, transfer);
+
+// Adam as every backend must run it. Left out, epsilon is the backend's own default, and TF.js's
+// WebGL backend reports 16-bit precision even with 32-bit textures: 1e-4 there against 1e-7
+// elsewhere, which moved WebGL's metrics by up to 0.04, past what replication allows.
+const adam = (learningRate) => tf.train.adam(learningRate, 0.9, 0.999, 1e-7);
 const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 self.onmessage = async ({ data: msg }) => {
@@ -446,7 +451,7 @@ async function train(config, onEpoch, inputs, focus = null) {
   const focusShuffledFloor = focusShuffled ? mse(focusShuffled, baselines.mean(focusShuffled, mean)) : null;
 
   const model = buildModel(arch, matchedSize(arch, hidden), seed % 100000);
-  const optimizer = tf.train.adam(lr);
+  const optimizer = adam(lr);
   const order = makeRng(deriveSeed(seed, 'order'));
   const batchBuffer = new Float32Array(batch * STEP);
   const history = [];
@@ -677,7 +682,7 @@ function setFlat(model, flat) {
 async function trainTokenModel(name, splits, k, seed, progress, arch, { fromAnchor = false, epochs = TOKEN_EPOCHS, start = null } = {}) {
   const model = fromAnchor ? await anchorModel(k) : buildTokenModel(k, seed, arch);
   if (start) setFlat(model, start);
-  const optimizer = tf.train.adam(TOKEN_LEARNING_RATE[arch]);
+  const optimizer = adam(TOKEN_LEARNING_RATE[arch]);
   const rng = makeRng(deriveSeed(seed, `token-order-${name}`));
   const examples = segmentWindows(splits.train, TRAIN_STRIDE, false);
   const passes = Math.max(1, Math.ceil(MIN_EXAMPLES_PER_EPOCH / examples.length));

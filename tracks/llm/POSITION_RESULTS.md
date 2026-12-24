@@ -35,6 +35,12 @@ Every window has the same length and the same contexts within it, so scan-start 
 scores differ only in where the window starts (see `test_window_starts` in the
 [README](README.md#what-the-pipeline-learns)).
 
+The Markov-1 streams here came from the first surrogate generator, which added one count to every
+token pair and so lost most of the pair structure. The present one
+([`surrogates.py`](surrogates.py)) keeps it, so a rerun gives different Markov-1 rows. The real and
+shuffled rows and all baselines are unchanged, and the findings on position encodings don't rest on
+the Markov-1 streams.
+
 ## Results
 
 Mean over the three seeds, with the range in brackets. Best epoch is per seed.
@@ -94,7 +100,8 @@ initialization seed), for seeds 42, 43 and 44:
   tokens score 3.0 to 3.2: below the unigram baseline (3.63), because a window's tokens show
   which slice it comes from, but far above the real order. The Markov-1 stream scores 3.9 to
   4.0, near its unigram baseline (3.99): from 147 training frames the models don't pick up its
-  weak first-order structure (its Markov-1 baseline is 3.72).
+  weak first-order structure (its Markov-1 baseline is 3.72). That weakness came from the surrogate
+  generator, not from the real stream's pairs, so this row isn't evidence of structure beyond pairs.
 - **Off-source noise scores far worse than Voyager.** Through Voyager's tokenizer, the models
   trained on Voyager score the off-source control at 3.4 to 4.1 bits on average, around the
   Voyager-fitted baselines on that control (unigram 3.90, Markov-1 3.56) and well above their

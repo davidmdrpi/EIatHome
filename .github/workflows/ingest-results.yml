@@ -1,7 +1,8 @@
 name: Ingest work-unit results
 
 # Volunteers submit result cards from the Live Lab as issues titled "Work unit result: ...".
-# tools/ingest_issues.mjs validates each card, appends it to web/data/community_results.json on
+# tools/ingest_issues.mjs validates each card (running Track A and recovery units again, in Node
+# with the vendored TensorFlow.js, so there's nothing to install), appends it to web/data/community_results.json on
 # main, redeploys the Live Lab, and replies on the issue. The issue text is untrusted: it is only
 # read by tools/ingest_result.mjs as JSON, never interpolated into a shell command.
 #

@@ -267,18 +267,19 @@ BOINC.
 
 **Browser first.** The [Live Lab](https://davidmdrpi.github.io/EIatHome/) is a static site
 (GitHub Pages) that runs work units in a Web Worker with TensorFlow.js, on WebAssembly, WebGPU
-or WebGL. Each unit is fully determined by its number, so anyone can re-run it: replication is
-how results are checked. Signals come either from in-browser generators or from **micro-slices**,
+or WebGL. Each unit is fully determined by its number, so anyone can re-run it: recomputation and
+replication are how results are checked. Signals come either from in-browser generators or from **micro-slices**,
 16 KB windows of real data cut by [`tools/extract_slices.py`](tools/extract_slices.py), so
 nobody downloads a multi-gigabyte file. Results are small JSON cards that volunteers download or
-submit as a pre-filled GitHub issue. A GitHub Action checks each card against its spec and
-adds it to the community results shown in the Live Lab, where a unit counts as replicated once
-two volunteers' runs agree. The Live Lab's Contributions tab shows where each contribution
+submit as a pre-filled GitHub issue. A GitHub Action checks each card against its spec, runs its
+unit again when that's quick enough (Track A and recovery units), and adds it to the community
+results shown in the Live Lab, where a unit counts as replicated once two or more volunteers'
+runs, a majority, agree. The Live Lab's Contributions tab shows where each contribution
 stands and why: the checks it passed or failed, its replication, and for the checkpoint pilot
 its merge. There's no server to run or pay for.
 
 The first browser work unit, `track-a/v0`, replicates the Hello, Voyager notebook. The second,
-`recovery/v0`, hides synthetic signals in real off-source data and measures which ones the
+`recovery/v1`, hides synthetic signals in real off-source data and measures which ones the
 de-Doppler and energy detectors find at a fixed false-alarm rate. Its cards are recomputed when
 submitted, and the Recovery tab adds units up into recovery curves per signal class. The third,
 `trackb-merge/v1`, trains Track B's token transformer from one pinned start in three sets of
@@ -359,6 +360,7 @@ EIatHome/
 - [x] Learned detectors in the recovery benchmark: Track A's next-frame GRU and the token model, scored against the baselines (issue #13, milestone 2)
 - [x] A browser work unit and a results page for signal recovery: the Live Lab's Recovery tab, with cards recomputed on submission (issue #13, milestone 3)
 - [x] Signal recovery across two observing sessions (2016 and 2020): in a quiet coarse channel, thresholds hold their false-alarm rate on the other session and overall recovery shows no significant difference (issue #13, milestone 4)
+- [x] A finer drift grid for the de-Doppler baseline, and `recovery/v1` in the Recovery tab: 94% of tones at SNR 7 instead of 74%, at the same false-alarm rate (issue #13, milestone 5)
 - [x] A second Voyager 1 session (2016) in the Live Lab's data, with every slice's pointing on the sky (manifest version 2)
 - [x] The Observatory viewport: a sky map that slews to each signal's pointing and zooms toward the telescope beam while a computation runs, with an observatory mode for leaving the tab running
 - [x] A review of the results computed in a browser, from the viewport and observatory mode: what each unit measured, which cards await submission, and which were accepted into the community results; cards that exist nowhere else are never dropped to make room
@@ -367,6 +369,7 @@ EIatHome/
 - [x] Merging volunteer runs: DARE-TIES with a validation gate and DiLoCo, a mixture of experts upcycled from family specialists, and a sequence router over the specialists, with the full benchmark ([MERGE_RESULTS.md](tracks/llm/MERGE_RESULTS.md); issue #20, milestones 2 to 5)
 - [x] A frozen benchmark across observing sessions: 57 Green Bank sessions (2016–2024), volunteers' workers on disjoint sessions merged and tested on later ones, with the split, the full report and reusable worker checkpoints published ([BENCHMARK.md](tracks/llm/BENCHMARK.md))
 - [x] A fresh cohort for the session benchmark, sessions-v1: 120 new Green Bank sessions drawn after the merge protocol was frozen, split and pinned before any training. On it, every merge of four volunteers' workers beats the worker chosen on validation (the weighted average by 0.05 bits, though only by 0.003 against the best worker in hindsight), and ten rounds of averaging come within 0.015 bits of pooling all the data ([BENCHMARK.md](tracks/llm/BENCHMARK.md#v1-the-fresh-cohort))
+- [x] A count-based baseline for the session benchmark, with no neural network: it's level with the merges on sessions-v1, so they don't show yet that a trained model finds structure counting misses ([BENCHMARK.md](tracks/llm/BENCHMARK.md#the-count-based-baseline))
 - [ ] Score every WSP arm, the LLM editor included, once on sessions-v1 (needs the experimenter's API key)
 - [x] A volunteer checkpoint pilot, open for contributions: volunteers' training runs on the session benchmark's shards, sent as versioned delta artifacts, independently evaluated and replicated, merged with each shard's influence capped, with a replayable ledger and rollback ([PILOT.md](tracks/llm/PILOT.md))
 - [x] A Contributions tab in the Live Lab: every result card and pilot contribution stage by stage (submitted, validated, replicated, evaluated for merge or counted), with the criterion and the numbers that decided each stage, and what would help next: missing shard coverage and unreplicated units first

@@ -32,7 +32,7 @@ browsers don't run module workers from `file://` URLs.
 | `js/anchor.js` | The merge anchor `token-anchor/v1` (issue #20): a pinned peak tokenizer (33 tokens, nothing fitted) and the token transformer's starting weights θ₀, rebuilt from seeded uniform draws and checked against a pinned SHA-256 |
 | `js/merge.js` | The merge work units: `trackb-merge/v1` (seeds on all the text, shards from θ₀ and shards from a warm start, each merged five ways) and the earlier `trackb-merge/v0` (the seeds alone). Task vectors, DARE (with the int8 payload's size), TIES (its own mean, or the mean over all workers), sign agreement and the other delta summaries, and each spec's card and its checks |
 | `js/trackb-splits.js` | Track B's training, validation and test frames for each kind of family, split before anything is fitted |
-| `js/trackb.worker.js`, `js/trackb.js` | Track B: splits each family into training, validation and test segments, fits the k-means tokenizer and the shuffled and Markov-1 surrogates on the training split only, and measures held-out cross-entropy, conditional entropy, mutual information, Zipf and compression without crossing a segment boundary |
+| `js/trackb.worker.js`, `js/trackb.js` | Track B: splits each family into training, validation and test segments, fits the k-means tokenizer and the shuffled and Markov-1 surrogates on the training split only (validation chooses the smoothing), averages the surrogates' scores over several draws, and measures held-out cross-entropy, conditional entropy, mutual information, Zipf and compression without crossing a segment boundary |
 | `js/signals.js` | Signal families (four real-data ones: Voyager 1, off-source, SETI targets and blind windows; a reconstruction of the 1977 Wow! signal from its printout readings, 6EQUJ5; and the synthetic controls) and the Rosetta text; snippet normalization. A real family says how its windows were cut (on-target hit, off-source or random blind window) and which real family is its control |
 | `js/sample.js` | The random sky sample: picks a real slice that isn't the one already shown, half the time a signal (Voyager 1 or a SETI target's hit) and half the time a control (blind window or off-source, a quarter each), names its sky-map target, and writes its card (source, telescope, MJD, centre frequency, drift and SNR, and how the window was cut) and captions ("Tau Ceti · 3285.618 MHz · Parkes"). `main.js` then selects its family, flies the map to it, shows the slice's spectrogram in the map's card and in Section 1, and runs Track A (with the sample in the waterfall), Track B's tokens and, once Track A is done, the token model. Both tracks score the sample itself, in a highlighted "This sample" row under its family's averages and a callout: Track A its prediction gains and residual error, Track B the cross-entropy of its tokens under the n-gram model and the token model |
 | `js/slices.js` | Loads real-data micro-slices (`data/slices/`) or user-dropped files, verifies their SHA-256 and computes the dataset identity |
@@ -43,7 +43,7 @@ browsers don't run module workers from `file://` URLs.
 | `js/format.js` | Formatting shared by the panels: numbers that never read `-0.00`, and a family's possessive (`SETI targets’`, `Voyager 1’s`) |
 | `js/skymap.js` | The Observatory viewport: a sky map on a canvas (stereographic projection, so stars stay round at any zoom). Slews along great circles to each signal's pointing, zooms from 60° to the 2° around the telescope beam with a computation's progress (a random sample instead gets a flight: out to a 35° view of its part of the sky with the constellations showing, then into the beam, which stays framed while the tracks run; the reticle names the target and frequency, "Tau Ceti · 3.29 GHz"), and draws its live effects: wavefronts for Track A and B, and the 1,024-window grid for recovery units. Observatory mode fills the window and can keep running work units. A running job stays on the target whose data it uses, and the HUD names that data. The coordinate math has no DOM dependencies, so tests run it in Node |
 | `data/sky/` | The sky it draws (`tools/build_sky.py`): the 1,500 brightest Hipparcos stars with B−V colours, every Hipparcos star near the observed targets, constellation lines, names and IAU boundaries, and reference targets (among them the Wow! signal's two possible fields), from d3-celestial (BSD-3-Clause, notice in `LICENSE.d3-celestial.txt`) |
-| `js/recovery.js`, `js/recovery.worker.js` | The `recovery/v0` work unit (`tracks/recovery`, issue #13): injects synthetic signals into the real off-source windows in `data/recovery/`, deals them blind to the de-Doppler and energy detectors, and counts what each finds at thresholds pinned in the spec. Also checks recovery cards and adds units up |
+| `js/recovery.js`, `js/recovery.worker.js` | The `recovery/v1` work unit (`tracks/recovery`, issue #13), and v0 for checking its cards: injects synthetic signals into the real off-source windows in `data/recovery/`, deals them blind to the de-Doppler and energy detectors, and counts what each finds at thresholds pinned in the spec. Also checks recovery cards and adds units up |
 | `js/rng.js` | Seeded random numbers, so everything is reproducible |
 | `js/plots.js` | Small canvas charts with hover tooltips |
 | `vendor/tfjs/` | TensorFlow.js 4.22.0, vendored unmodified (see its README) |
@@ -94,8 +94,9 @@ shards are the training text in order without overlap, that TIES's mean over all
 the expected merge where the workers agree in sign and the trim removes no survivor (and not
 when they disagree, or when trimming after the drop removes survivors), and that a
 malformed value anywhere in a card is rejected, never thrown on.
-`tests/community.test.mjs` checks card validation, replication summaries and the ingestion
-script, and `tests/ingest_issues.test.mjs` runs the ingestion driver against a local git
+`tests/community.test.mjs` checks card validation (impossible values and fields the spec doesn't
+define are refused), replication by majority and the ingestion script, whose Track A recomputation
+`tests/fake_track_a_unit.mjs` stands in for, and `tests/ingest_issues.test.mjs` runs the ingestion driver against a local git
 remote and a fake `gh`. `tests/lifecycle.test.mjs` checks the Contributions tab's stages: a card
 from computed to submitted as the browser's marks say, recorded cards single, replicated or
 disagreeing (naming the metrics apart) as their unit's runs are, recovery cards recomputed and
@@ -123,6 +124,8 @@ headless Chromium. It checks that:
   merges each, gives the same card when run again, keeps it in the browser, and its card passes
   ingestion's checks; and with pinned tokens Track B's transformer trains from θ₀ and finds
   Rosetta's structure;
+- a Track A unit run on the page, on WebAssembly or WebGL, gives a card that matches the ingestion
+  workflow's recomputation in Node;
 - a recovery unit run on the page gives a card that ingestion's checks accept, recomputation
   included, and community recovery units are combined once per unit, apart from the replicated
   units;
@@ -180,8 +183,10 @@ manifest, a file or browser storage into `innerHTML`.
   codebook or a surrogate) must use the training split only.
 - **Rebuild the sky data:** `python tools/build_sky.py` (it downloads d3-celestial from npm and
   checks it against its published hash); `--check` compares a rebuild with the committed files.
-- **Change the recovery windows or thresholds:** they're part of `recovery/v0`. Write them with
-  `python -m tracks.recovery.browser --write`, then pin them in a new spec in `js/recovery.js`.
+- **Change the recovery windows or thresholds:** they're part of each `recovery` spec. Add the new
+  spec to `SPECS` in `tracks/recovery/browser.py`, write its files with
+  `python -m tracks.recovery.browser --write <spec>`, then pin them in `RECOVERY_SPECS` in
+  `js/recovery.js`. Keep the earlier specs, so their cards can still be checked.
 - **Add a work-unit spec:** add a new versioned config in `js/workunits.js`. Never change an
   existing spec, because published result cards refer to it. Make a `v1` instead.
 - **Publish real data:** see `data/slices/README.md`. More SETI targets or blind windows go
@@ -222,12 +227,13 @@ The Contributions tab shows every contribution's stages, each **done**, **now** 
 stands: the next step is someone's), **later**, **failed** or **not applicable**, with the
 criterion that decides it and the numbers it was decided on. It reads only the records:
 
-- **Result cards in this browser** (`track-a/v0`, `trackb-merge/v0` and `v1`, `recovery/v0`):
+- **Result cards in this browser** (`track-a/v0`, `trackb-merge/v0` and `v1`, `recovery/v0` and
+  `v1`):
   computed here; submitted (an opened issue is a draft until posted); validated, once
   `data/community_results.json` holds the exact card, against the checks
   `tools/ingest_result.mjs` applies to its kind; replicated, when a different volunteer's run of
-  the unit on the same data agrees within 0.02 on every metric (the tab lists the metrics that
-  don't), or for a recovery unit recomputed on the published windows; and counted. The cards
+  the unit on the same data agrees within 0.02 on every metric, and more than half of all its
+  volunteers' runs agree (the tab lists the metrics that don't), or for a recovery unit recomputed on the published windows; and counted. The cards
   carry measurements, not weights, so nothing merges them into a model.
 - **Recorded result cards**, by unit: not replicated yet, disagreeing, replicated, in that order.
 - **The checkpoint pilot** (`tracks/llm/PILOT.md`), from `data/pilot_status.json`: each
@@ -299,12 +305,21 @@ Things to know as a maintainer:
 - The workflow needs to push to `main`. If you add branch protection, allow GitHub Actions
   to push. Until then, valid cards wait with `work-unit-pending` and the run fails, so you
   get GitHub's failed-workflow notice.
-- Anyone can open an issue, so the stored results are claims. The page only calls a unit
-  replicated when different volunteers agree, comparing runs only on the same slice dataset.
-  "Different volunteers" means different GitHub accounts. Track A and merge cards report their
-  own metrics and nothing recomputes them, so one person with two accounts could make such a
-  unit look replicated. Recovery cards (recomputed below) and checkpoint contributions to the
-  pilot (retrained by the coordinator) don't rely on accounts that way.
-- Recovery cards (`recovery/v0`) are different: `tools/ingest_result.mjs` reruns the unit on
-  the published windows (`data/recovery/`) and records the card only if its counts match. The
-  Recovery tab adds up the recorded units, counting each unit number once.
+- Anyone can open an issue, so a card is a claim until it's checked. `tools/ingest_result.mjs`
+  runs a Track A card's unit again (`tools/track_a_unit.mjs`, Node only, 10 to 25 seconds) and
+  records the card only if every metric is within 0.02 of that run. If the run itself fails, the
+  issue is labelled `work-unit-pending` and retried. Merge cards aren't recomputed
+  yet, so they're checked for form and rely on replication.
+- The page calls a unit replicated when more than half of its volunteers' runs, and at least two,
+  agree with each other, comparing runs only on the same slice dataset. One run that disagrees is
+  shown as left out.
+- "Different volunteers" means different GitHub accounts. Nothing recomputes merge cards yet, so
+  one person with two accounts could make a merge unit look replicated. With Track A cards, that
+  can only inflate the count of runs, since each card's metrics are recomputed. Recovery cards
+  and checkpoint contributions to the pilot (retrained by the coordinator) don't rely on accounts.
+- A card can't hold fields its spec doesn't define, since cards are committed and published as
+  submitted. A new field needs a new card version, and its shape in `js/community.js`,
+  `js/merge.js` or `js/recovery.js`.
+- Recovery cards (`recovery/v0` and `v1`) are recomputed exactly: `tools/ingest_result.mjs` reruns
+  the unit on the published windows (`data/recovery/`) and records the card only if its counts
+  match. The Recovery tab adds up the recorded v1 units, counting each unit number once.

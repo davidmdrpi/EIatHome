@@ -747,8 +747,8 @@ function renderTokenModel() {
   const tableRows = STREAMS.filter((s) => m.results[s.id]).map((s) => [
     s.name,
     fmt(m.results[s.id].bits),
-    fmt(r.crossEntropy[s.id][3].bits),
-    fmt(r.crossEntropy[s.id][0].bits),
+    fmt(r.streamCrossEntropy[s.id][3].bits), // on the draw this model trained on
+    fmt(r.streamCrossEntropy[s.id][0].bits),
     m.results[s.id].targets.toLocaleString(),
     `${m.results[s.id].bestEpoch} of ${m.epochs}`,
   ]);
@@ -1358,17 +1358,21 @@ function renderCombined() {
     return;
   }
   const runs = fromBrowser ? rc.results.map((card) => ({ card })) : rc.community;
-  const { units, perCell, signalFree, results } = combine(runs.map((r) => r.card));
+  // Each spec's search has its own drift grid and thresholds, so only one spec's units add up.
+  const current = runs.filter((r) => r.card.spec === RECOVERY_SPEC);
+  const count = (n, noun) => `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;
+  const earlier = runs.length - current.length;
+  const leftOut = earlier ? ` ${count(earlier, 'card')} from an earlier spec ${earlier === 1 ? 'is' : 'are'} left out.` : '';
+  const { units, perCell, signalFree, results } = combine(current.map((r) => r.card));
   if (!units) {
     clear();
-    status.textContent = fromBrowser ? 'No recovery units run in this browser yet.' : 'No recovery units submitted yet. Run one and submit its card to be the first.';
+    status.textContent = (fromBrowser ? 'No recovery units run in this browser yet.' : 'No recovery units submitted yet. Run one and submit its card to be the first.') + leftOut;
     return;
   }
-  const volunteers = new Set(runs.map((r) => r.submitted_by)).size;
-  const count = (n, noun) => `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;
-  status.textContent = fromBrowser
+  const volunteers = new Set(current.map((r) => r.submitted_by)).size;
+  status.textContent = (fromBrowser
     ? `${count(units, 'unit')} run in this browser: ${perCell.toLocaleString()} injections of each class at each strength.`
-    : `${count(units, 'unit')} from ${count(volunteers, 'volunteer')}, each recomputed when submitted: ${perCell.toLocaleString()} injections of each class at each strength.`;
+    : `${count(units, 'unit')} from ${count(volunteers, 'volunteer')}, each recomputed when submitted: ${perCell.toLocaleString()} injections of each class at each strength.`) + leftOut;
   if ($('tab-recovery').hidden) return;
   recoveryCharts($('rc-combined-charts'), results, perCell, rate);
   recoveryTable($('rc-combined-table'), results, perCell, signalFree, rate);
@@ -1402,7 +1406,7 @@ const statusOf = (card) => cardStatus(card, contributions.marks, contributions.a
 // Keeps a new card without dropping one that exists nowhere else. Returns true when the kept
 // cards are over their limit because none could be dropped.
 function keep(kind, card) {
-  const replaces = kind === 'recovery' ? (c) => c.unit === card.unit : undefined; // one card per recovery unit
+  const replaces = kind === 'recovery' ? (c) => c.spec === card.spec && c.unit === card.unit : undefined; // one card per recovery unit
   const { cards, full } = keepCard(keptCards(kind), card, KEEP[kind], (c) => safeToDrop(c, contributions.marks, contributions.accepted), replaces);
   if (kind === 'recovery') rc.results = cards;
   else if (kind === 'merge') mg.results = cards;
@@ -1616,7 +1620,7 @@ async function loadCommunity() {
     ...units.map((u) => {
       // Runs on different slice datasets are separate groups: name the dataset by its id's first characters.
       const data = u.dataset_id ? `slices ${u.dataset_id.slice(0, 8)}` : 'synthetic only';
-      const tr = makeRow([u.unit, u.hidden == null ? u.spec : `${u.spec}, hidden ${u.hidden}`, data, u.runs, u.volunteers.length, u.backends.map((b) => BACKEND_NAMES[b] ?? b).join(', '), STATUS_LABELS[u.status]]);
+      const tr = makeRow([u.unit, u.hidden == null ? u.spec : `${u.spec}, hidden ${u.hidden}`, data, u.runs, u.volunteers.length, u.backends.map((b) => BACKEND_NAMES[b] ?? b).join(', '), `${STATUS_LABELS[u.status]}${u.outliers.length ? ` (${u.agreeing.length} of ${u.volunteers.length} agree)` : ''}`]);
       if (u.dataset_id) tr.cells[2].title = `Dataset ${u.dataset_id}`;
       const issues = document.createElement('td');
       u.issues.filter(Number.isInteger).forEach((n, i) => {
@@ -1793,7 +1797,7 @@ function renderRecordedUnits(index) {
     const criterion = u.status === 'single'
       ? `Needs a different volunteer’s run within ${AGREEMENT_TOLERANCE} on all ${u.metrics} metrics`
       : u.status === 'replicated'
-        ? `Agree within ${AGREEMENT_TOLERANCE} on all ${u.metrics} metrics (largest difference ${fmt(u.spread, 4)})`
+        ? `${u.outliers.length ? `${u.agreeing.length} of ${u.volunteers.length} agree` : 'Agree'} within ${AGREEMENT_TOLERANCE} on all ${u.metrics} metrics (largest difference ${fmt(u.spread, 4)})`
         : `Apart by more than ${AGREEMENT_TOLERANCE} on ${u.over.length} of ${u.metrics} metrics: ${u.over.slice(0, 3).map((w) => `${w.metric} ${Number.isFinite(w.spread) ? fmt(w.spread, 3) : 'missing'}`).join(', ')}`;
     const tr = makeRow([`${u.spec} #${u.unit}`, u.dataset_id ? `slices ${u.dataset_id.slice(0, 8)}` : 'synthetic only', u.volunteers.length, UNIT_STATUS[u.status], criterion]);
     tr.dataset.status = u.status;

@@ -1,13 +1,15 @@
 // End-to-end checks in headless Chromium: the Live Lab served as a static site.
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { extname, join, normalize } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
-import { MAX_ISSUE_URL, extractCard, submissionText, validateCard } from '../web/js/community.js';
+import { MAX_ISSUE_URL, extractCard, submissionText, validateCard, verifyLabCard } from '../web/js/community.js';
 import { matchedSize, matchedTokenWidth, parameterCount, tokenParameterCount } from '../web/js/models.js';
 import { parseRecoveryWindows, recoveryCard, recoveryConfig, runRecoveryUnit, verifyRecoveryCard } from '../web/js/recovery.js';
 import { RESULT_CARD_VERSION } from '../web/js/workunits.js';
@@ -90,6 +92,10 @@ async function runUnit(page, unit) {
   await page.evaluate(() => (document.getElementById('wu-status').textContent = ''));
   return card;
 }
+
+// A Track A unit run again as the ingestion workflow does, in Node.
+const TRACK_A = fileURLToPath(new URL('../tools/track_a_unit.mjs', import.meta.url));
+const recompute = async (unit) => JSON.parse((await promisify(execFile)(process.execPath, [TRACK_A, String(unit)])).stdout.trim().split('\n').pop());
 
 test('HTML in slice metadata is displayed literally, never run', async () => {
   const { page, errors } = await openLab();
@@ -535,6 +541,7 @@ test('a card from a real work unit passes the checks the ingestion workflow runs
   assert.equal(card.inputs.slices.dataset_id, published.datasetId);
   assert.ok(published.families.every((f) => card.families.includes(f)), 'the card covers every published family');
   assert.deepEqual(validateCard(card, { published }), []);
+  assert.deepEqual(verifyLabCard(card, await recompute(2)), [], 'the workflow’s recomputation in Node gives the same metrics');
 
   // Submit: the link fits GitHub's URL limit and its issue body holds this card. Clicking it
   // opens the issue (stubbed here) and puts the card on the clipboard too.
@@ -551,6 +558,24 @@ test('a card from a real work unit passes the checks the ingestion workflow runs
   await issue.close();
   assert.deepEqual(errors, []);
   await page.close();
+});
+
+test('a unit run on WebGL gives the metrics WebAssembly does, so it can be recomputed and replicated', async () => {
+  // Its own browser: headless Chromium offers WebGL in software only when asked.
+  const gl = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  try {
+    const page = await gl.newPage();
+    await page.goto(base);
+    await page.waitForFunction(() => document.getElementById('backend-status').textContent.startsWith('Computing'), null, { timeout: 60000 });
+    await waitForPublished(page);
+    await page.selectOption('#backend', 'webgl');
+    await page.waitForFunction(() => /WebGL/.test(document.getElementById('backend-status').textContent), null, { timeout: 60000 });
+    const [card, recomputed] = await Promise.all([runUnit(page, 0), recompute(0)]);
+    assert.deepEqual([card.backend, recomputed.backend], ['webgl', 'wasm']);
+    assert.deepEqual(verifyLabCard(card, recomputed), []);
+  } finally {
+    await gl.close();
+  }
 });
 
 test('a card too long for a link is put on the clipboard, for an issue with a json block to paste into', async () => {
@@ -647,8 +672,8 @@ test('a recovery unit runs in the browser, and its card passes the checks ingest
 
 test('community recovery units are combined once per unit, apart from the replicated units', async () => {
   const data = await recoveryWindows();
-  const run = (issue, by, unit) => ({ issue, submitted_by: by, submitted_at: '2026-10-27T01:00:00Z', card: recoveryCard(unit, runRecoveryUnit(unit, data).results, { seconds: 0.6, started: '2026-10-27T00:00:00.000Z' }) });
-  const results = [run(31, 'alice', 3), run(32, 'bob', 3), run(33, '<b>eve</b>', 8)];
+  const run = (issue, by, unit, spec) => ({ issue, submitted_by: by, submitted_at: '2026-10-27T01:00:00Z', card: recoveryCard(unit, runRecoveryUnit(unit, data, { spec }).results, { seconds: 0.6, started: '2026-10-27T00:00:00.000Z', spec }) });
+  const results = [run(31, 'alice', 3), run(32, 'bob', 3), run(33, '<b>eve</b>', 8), run(34, 'dan', 5, 'recovery/v0')];
   overrides.set('/data/community_results.json', JSON.stringify({ format: 'eiathome-community-results', version: 1, results }));
   try {
     const { page, errors } = await openLab();
@@ -657,7 +682,7 @@ test('community recovery units are combined once per unit, apart from the replic
     await page.waitForFunction(() => document.getElementById('community-status').textContent !== '', null, { timeout: 30000 });
     await page.click('.tabs button[data-tab="recovery"]');
     await page.waitForFunction(() => !document.getElementById('tab-recovery').hidden && document.querySelectorAll('#rc-combined-table tbody tr').length === 4, null, { timeout: 30000 });
-    assert.match(await page.textContent('#rc-combined-status'), /^2 units from 3 volunteers, each recomputed when submitted: 36 injections of each class at each strength/);
+    assert.match(await page.textContent('#rc-combined-status'), /^2 units from 3 volunteers, each recomputed when submitted: 36 injections of each class at each strength\. 1 card from an earlier spec is left out\.$/);
     const found = await page.$$eval('#rc-combined-table tbody tr', (trs) => trs.map((tr) => [...tr.cells].map((td) => td.textContent)));
     assert.match(found[0][1], / of 536: /, 'false alarms among both units’ empty windows');
     await page.waitForFunction(() => /flags \d+ of the 1,024 windows/.test(document.getElementById('rc-empty-note').textContent), null, { timeout: 30000 });

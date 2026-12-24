@@ -6,7 +6,7 @@ import { deriveSeed, makeRng } from '../web/js/rng.js';
 import { C, FAMILIES, T, WOW_PRINTOUT, makeSnippet, normalise, rosettaSymbols, wowIntensities } from '../web/js/signals.js';
 import { canonicalOrder, datasetId, describeDataset, parseSlice } from '../web/js/slices.js';
 import { holdoutSplits, mjdDate, sessionPools } from '../web/js/splits.js';
-import { analyzeSplits, compressedBitsPerToken, conditionalEntropies, controlProfile, fitMarkov, fitNgram, heldOutCrossEntropy, mutualInformation, sampleMarkov, shuffleWithin, targetCount } from '../web/js/trackb.js';
+import { analyzeSplits, compressedBitsPerToken, conditionalEntropies, controlProfile, fitMarkov, fitNgram, heldOutCrossEntropy, mutualInformation, ngramBits, sampleMarkov, shuffleWithin, surrogateDraws, targetCount } from '../web/js/trackb.js';
 import { rosettaSplits } from '../web/js/trackb-splits.js';
 import { ROSETTA_CORPUS, SPEC_FAMILIES, specSlices, workUnitConfig } from '../web/js/workunits.js';
 import { entry, lineSlice, publishedSlices, sha256, sliceBytes } from './fixtures.mjs';
@@ -223,10 +223,73 @@ test('held-out cross-entropy finds the structure in English text', () => {
   const text = textSplits(Uint16Array.from(rosettaSymbols().subarray(0, 2048)));
   const ce = heldOutCrossEntropy(text, 16).map((r) => r.bits);
   assert.ok(ce[1] < ce[0] - 0.5, `one token of context helps: ${ce.map((b) => b.toFixed(2))}`);
-  const chain = fitMarkov(text.train, 16);
+  const chain = fitMarkov(text, 16);
   const rng = makeRng(2);
   const markov = heldOutCrossEntropy(eachSplit(text, (segments) => sampleMarkov(chain, segments.map((t) => t.length), rng)), 16).map((r) => r.bits);
   assert.ok(ce[3] < markov[3] - 0.2, 'text has structure longer than pairs; a Markov-1 copy does not');
+});
+
+test('the Markov-1 surrogate is a fair null: a stream with only pair structure scores the same', () => {
+  // Streams drawn from random Markov-1 chains (each token leads to at most 4 others), in snippets
+  // of 16 as the Live Lab's are. Nothing in them is longer than a pair, so real should match its
+  // surrogate at 3 tokens of context. Smoothing every pair by one count put the surrogate 0.75 bits
+  // higher at K = 16 and 2.1 at K = 32, which read as structure beyond pairs.
+  for (const k of [16, 32]) {
+    const gaps = Array.from({ length: 12 }, (_, seed) => {
+      const rng = makeRng(seed + 1);
+      const source = { k, unigram: new Float64Array(k).fill(1), transitions: new Float64Array(k * k) };
+      for (let a = 0; a < k; a++) for (let j = 0; j < 4; j++) source.transitions[a * k + rng.int(0, k)] += rng.next() + 0.1;
+      const draw = (chain, count) => sampleMarkov(chain, Array(count).fill(16), rng);
+      const real = { train: draw(source, 90), validation: draw(source, 13), test: draw(source, 25) };
+      const bits = (splits) => heldOutCrossEntropy(splits, k)[3].bits;
+      const chain = fitMarkov(real, k);
+      const draws = surrogateDraws(targetCount(real.test));
+      const surrogate = Array.from({ length: draws }, () => bits({ train: draw(chain, 90), validation: draw(chain, 13), test: draw(chain, 25) }));
+      return surrogate.reduce((a, b) => a + b, 0) / draws - bits(real);
+    });
+    const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+    assert.ok(Math.abs(mean) < 0.08, `K = ${k}: mean gap ${mean.toFixed(3)}`);
+    assert.ok(Math.max(...gaps.map(Math.abs)) < 0.35, `K = ${k}: ${gaps.map((g) => g.toFixed(2))}`);
+  }
+});
+
+test('the Markov-1 surrogate’s transitions are the n-gram model’s own predictions from one token', () => {
+  const text = textSplits(Uint16Array.from(rosettaSymbols().subarray(0, 2048)));
+  const k = 16;
+  const chain = fitMarkov(text, k);
+  const sum = (values) => values.reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(sum(chain.unigram) - 1) < 1e-12);
+  const model = fitNgram(text, k, 1);
+  for (const [a, b] of [[4, 6], [6, 5], [2, 0], [0, 15], [15, 15]]) {
+    assert.ok(Math.abs(sum(chain.transitions.subarray(a * k, (a + 1) * k)) - 1) < 1e-12);
+    const { bits } = ngramBits(model, [Uint16Array.of(a, b)])[1];
+    assert.ok(Math.abs(-Math.log2(chain.transitions[a * k + b]) - bits) < 1e-9, `${a} then ${b}`);
+  }
+  // tests/test_llm_surrogates.py checks the Python chain against the same numbers.
+  const small = fitMarkov({ train: [[0, 1, 2, 0, 1, 2, 0, 1], [1, 2, 0, 0]], validation: [[0, 1, 2, 0, 1]] }, 4);
+  assert.deepEqual([...small.unigram].map((p) => p.toFixed(6)), ['0.413265', '0.331633', '0.250000', '0.005102']);
+  assert.deepEqual([...small.transitions].map((p) => p.toFixed(6)), [
+    '0.259604', '0.725390', '0.014706', '0.000300',
+    '0.031790', '0.025510', '0.942308', '0.000392',
+    '0.954867', '0.025510', '0.019231', '0.000392',
+    '0.413265', '0.331633', '0.250000', '0.005102',
+  ]);
+});
+
+test('surrogate scores are means over enough draws to score 2,000 test tokens, up to 10', async () => {
+  assert.deepEqual([45, 200, 384, 1999, 2000, 9000, 0].map(surrogateDraws), [10, 10, 6, 2, 1, 1, 10]);
+  const rng = makeRng(3);
+  const frames = (count) => Array.from({ length: count }, () => Float32Array.from({ length: 16 * 8 }, () => rng.gauss()));
+  const r = await analyzeSplits({ train: frames(20), validation: frames(5), test: frames(20) }, { k: 6, dim: 8, rng: makeRng(9) });
+  assert.equal(r.draws, 7, '300 test tokens');
+  assert.deepEqual(r.crossEntropy.real, r.streamCrossEntropy.real);
+  for (const name of ['shuffled', 'markov']) {
+    // The stream shown and trained on is one draw, and its own scores are kept beside the means.
+    assert.deepEqual(r.streamCrossEntropy[name], heldOutCrossEntropy(r.streams[name], 6));
+    assert.notEqual(r.crossEntropy[name][3].bits, r.streamCrossEntropy[name][3].bits);
+    assert.ok(Math.abs(r.crossEntropy[name][3].bits - r.streamCrossEntropy[name][3].bits) < 0.3);
+    assert.equal(r.crossEntropy[name][3].targets, 300);
+  }
 });
 
 test('Track B fits its tokenizer and surrogates on the training split only', async () => {

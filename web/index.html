@@ -256,7 +256,7 @@
 
       <div class="panel">
         <h2>Community results</h2>
-        <p class="muted small">Result cards submitted as GitHub issues are checked against their spec automatically and collected here. A unit counts as <b>replicated</b> when runs from at least two volunteers agree within 0.02 on every metric. A card is a claim until someone else replicates it.</p>
+        <p class="muted small">Result cards submitted as GitHub issues are checked against their spec automatically and collected here. Track A units are also run again by the check, and recorded only if every metric is within 0.02 of that run. A unit counts as <b>replicated</b> when runs from at least two volunteers, and more than half of all who ran it, agree within 0.02 on every metric. Merge units take too long to run again, so a merge card is a claim until someone else replicates it.</p>
         <p id="community-status" class="status" role="status"></p>
         <div id="community-tables" hidden>
           <h3>Units</h3>
@@ -273,7 +273,7 @@
       <div class="panel">
         <h2>Blinded signal recovery</h2>
         <p>Can a detector find a weak signal without raising more false alarms? A recovery unit hides 756 synthetic signals in real off-source data from a Voyager 1 observation, gives the windows to two standard detectors without saying which hold what, and only then checks which they found. Each detector’s threshold was fixed in advance on a different scan, so that it flags 1% (or 0.1%) of windows with nothing in them.</p>
-        <p class="muted small">Spec <code id="rc-spec"></code>. The windows: 1,024 cuts of 49 frames × 64 channels from an off-source scan (2020-07-16, Green Bank), with their real noise and interference. The signals: five classes (drifting tones, intermittent tones, wideband signals, a carrier with sidebands, frequency-shift keying) and two interference-like decoys (a zero-drift line, a one-frame broadband pulse), 18 of each at six strengths, plus 268 windows left empty. Strength is the SNR of a matched filter that knows the exact signal. Every unit number draws different signals into the same windows.</p>
+        <p class="muted small">Spec <code id="rc-spec"></code>. The windows: 1,024 cuts of 49 frames × 64 channels from an off-source scan (2020-07-16, Green Bank), with their real noise and interference. The signals: five classes (drifting tones, intermittent tones, wideband signals, a carrier with sidebands, frequency-shift keying) and two interference-like decoys (a zero-drift line, a one-frame broadband pulse), 18 of each at six strengths, plus 268 windows left empty. Strength is the SNR of a matched filter that knows the exact signal. Every unit number draws different signals into the same windows. The de-Doppler search tries drifts close enough together that a straight track ends within half a channel of one it tries.</p>
         <div class="controls">
           <label class="field"><span>Unit number</span><input id="rc-number" type="number" min="0" max="9999" value="0"></label>
           <div class="buttons">

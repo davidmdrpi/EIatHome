@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { AGREEMENT_TOLERANCE } from '../web/js/community.js';
+import { AGREEMENT_TOLERANCE, spreads } from '../web/js/community.js';
 import { cardKey } from '../web/js/contributions.js';
 import {
   cardKind, cardLifecycle, communityIndex, nextSteps, openShards, pilotLifecycle, pilotStatusProblems, roundShards, roundText,
-  sortLifecycles, spreads,
+  sortLifecycles,
 } from '../web/js/lifecycle.js';
 import { MERGE_SPEC_V1 } from '../web/js/merge.js';
 import { RECOVERY_SPEC } from '../web/js/recovery.js';
@@ -29,8 +29,8 @@ test('a card made here moves from computed to submitted as the browser and the r
   assert.match(text(fresh, 'computed'), /^Unit 4 of track-a\/v0 ran in this browser on 2026-10-26 \(wasm, 20 s\)\.$/);
   assert.match(text(fresh, 'submitted'), /^Not yet: Submit opens a GitHub issue/);
   // The criteria the automatic check applies, before it has.
-  assert.match(text(fresh, 'validated'), /only if its settings are unit 4’s in track-a\/v0 \(hidden size \d+\), its inputs the pinned Rosetta corpus, and every metric is present and numeric\.$/);
-  assert.match(text(fresh, 'replicated'), new RegExp(`a different volunteer’s run of unit 4 on the same data agrees within ${AGREEMENT_TOLERANCE} on every metric \\(\\d+ metrics here\\)`));
+  assert.match(text(fresh, 'validated'), /only if its settings are unit 4’s in track-a\/v0 \(hidden size \d+\), its inputs the pinned Rosetta corpus, and the check’s own run of the unit gives every metric to within 0\.02\.$/);
+  assert.match(text(fresh, 'replicated'), new RegExp(`a different volunteer’s run of unit 4 on the same data agrees within ${AGREEMENT_TOLERANCE} on every metric \\(\\d+ metrics here\\), and more than half of its volunteers’ runs agree\\.$`));
   assert.equal(fresh.stage, 'submitted');
 
   const saved = cardLifecycle(card, { index, marks: { [cardKey(card)]: { saved: '2026-11-02T00:00:00Z' } } });
@@ -60,6 +60,17 @@ test('a recorded card is single, replicated or disagreeing as its unit’s volun
   assert.equal(states(life).replicated, 'failed');
   assert.equal(states(life).counted, 'failed');
   assert.match(text(life, 'replicated'), /^2 volunteers’ runs differ by more than 0\.02 on \d+ of \d+ metrics: .+ \(apart by 0\.0500\).* That could be a backend difference \(wasm, webgpu\) or a bug\.$/);
+  // A majority decides: with a third volunteer agreeing with one side, the other is left out.
+  const theirs = await makeCard(4, { shift: 0.05, backend: 'webgpu' });
+  const majority = communityIndex([record(10, 'alice', mine), record(11, 'bob', theirs), record(12, 'carol', await makeCard(4, { shift: 0.01, started: '2026-10-27T00:00:00.000Z' }))]);
+  life = cardLifecycle(mine, { index: majority });
+  assert.equal(life.state, 'done');
+  assert.match(text(life, 'replicated'), /^2 of 3 volunteers’ runs, this one among them, agree within 0\.02 on all \d+ metrics \(largest difference 0\.0100\)\. The other run differs and isn’t counted\.$/);
+  assert.match(text(life, 'counted'), /each of its 2 volunteers’ tallies\.$/);
+  life = cardLifecycle(theirs, { index: majority });
+  assert.deepEqual([states(life).replicated, states(life).counted], ['failed', 'failed']);
+  assert.match(text(life, 'replicated'), /^2 volunteers’ runs replicate the unit, but this one differs from them by more than 0\.02 on \d+ of \d+ metrics: .+ \(apart by 0\.0500\)/);
+  assert.match(text(life, 'counted'), /not in this volunteer’s tally\.$/);
   // Runs on another dataset are another group: they don't replicate this one.
   const otherData = communityIndex([record(10, 'alice', mine), record(11, 'bob', await makeCard(4, { dataset: { datasetId: 'other', families: [] } }))]);
   assert.equal(states(cardLifecycle(mine, { index: otherData })).replicated, 'current');
@@ -85,7 +96,7 @@ test('recovery units are recomputed and combined, and merge units replicated lik
   assert.equal(cardKind(merge), 'merge');
   life = cardLifecycle(merge, { index: communityIndex([record(30, 'alice', merge)]) });
   assert.match(text(life, 'validated'), /a kept worker that is the best on validation\.$/);
-  assert.match(text(life, 'replicated'), /on every metric \(2 metrics here\)\.$/);
+  assert.match(text(life, 'replicated'), /on every metric \(2 metrics here\), and more than half of its volunteers’ runs agree\.$/);
 });
 
 test('this browser’s cards sort what needs doing first: unsubmitted, then unreplicated, then disagreeing', async () => {

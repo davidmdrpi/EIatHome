@@ -188,8 +188,11 @@ anything**, as the Python signal-language-model track does:
 
 The k-means tokenizer is fitted on training frames only. S1 shuffles the tokens within each
 segment (snippet, slice or split), so it isolates order: it keeps each segment's tokens and can
-still dip a little when segments differ in content. S2 is a Markov-1 chain with add-one smoothing
-fitted to training transitions only. The n-gram model and the token model learn from the same
+still dip a little when segments differ in content. S2 is a Markov-1 chain counted on training
+transitions only. It backs off from a pair's count to its token's frequency, as the n-gram model
+does with one token of context, so a stream with only pair structure scores the same as its
+surrogate. The scores shown for S1 and S2 are means over up to 10 draws, enough to score 2,000
+test tokens. The n-gram model and the token model learn from the same
 data, the training split; the validation split only chooses the n-gram's smoothing and the token
 model's epoch. No statistic, n-gram context, token-model window or compressed block crosses a
 segment boundary, and every target after a segment's first token is scored once.
@@ -201,6 +204,14 @@ and Voyager's model gets worse with context on off-source frames (3.19 → 3.95)
 copies of the same few windows on both sides of the split made off-source noise look structured
 (3.90 → 3.22 bits). Each real-data test split has only 45 scored tokens, so small differences are
 noise.
+
+**S2 before app version 0.5.0** gave every pair one extra count instead. With K × K pairs and a few
+hundred training tokens, that mixed in so much uniform noise that the surrogate lost most of the
+pair structure it's meant to keep. On random streams that are Markov-1 chains (2,048 frames in
+snippets of 16), it scored above the real stream by 0.75 bits at K = 16 and 2.1 at K = 32, where
+a fair surrogate scores the same: the present one is within 0.02 on average, and within 0.2 on
+every stream tried (40 for each K). So a gap between real and Markov-1 in earlier results isn't
+evidence of structure beyond pairs.
 
 ## 5. Controls
 
@@ -336,11 +347,25 @@ the training data, not generalization. The split trusts the manifest's start tim
 detect a copy whose bytes and start time were both deliberately altered.
 
 **Determinism:** in our tests, the same unit on the same backend (WebAssembly) gave identical
-metrics across repeat runs and fresh tabs. Different backends (WebGPU, WebGL, WebAssembly)
-use different floating-point paths, so compare across backends within a tolerance.
+metrics across repeat runs and fresh tabs, and in Node. Different backends (WebGPU, WebGL,
+WebAssembly) use different floating-point paths, so compare across backends within a tolerance.
+Against WebAssembly in Chromium, unit 0 on plain JS (in Node) and on WebGPU, and units 0, 1 and 3
+on WebGL, came within 0.0002 on every metric. The GPUs were emulated in software: physical GPUs
+and other browsers aren't measured yet. This needs Adam's epsilon set to 1e-7 explicitly. Left
+out, TensorFlow.js used 1e-4 on WebGL, which moved some metrics by up to 0.044 (app versions
+before 0.5.0).
 
-**Trust:** a submitted card is a claim, not a verified result. Replication by an independent
-volunteer, on the same spec and unit, is what confirms it.
+**Trust:** a submitted card is a claim until it's checked.
+
+- **Track A cards** are recomputed. The Action runs the unit again (`tools/track_a_unit.mjs`: the
+  Live Lab's own engine in Node, 10 to 25 seconds) and records the card only if every metric is
+  within 0.02 of that run, together with the largest difference.
+- **Merge cards** aren't recomputed yet (a v1 unit takes about 50 seconds in Node). Only their
+  form, and the numbers that follow from the spec, are checked. Replication by an independent
+  volunteer, on the same spec and unit, is what confirms them.
+- **What this doesn't show:** that a volunteer ran the unit. A card copied from someone else's, or
+  from the recomputation tool, is as correct as an honest one. It can't change a result, but it
+  does count as a run.
 
 **Collection:** "Submit as a GitHub issue" opens an issue with the card in its body, as compact
 JSON, and copies the card to the clipboard. GitHub refuses URLs longer than about 8 KB, so a
@@ -351,16 +376,22 @@ for the volunteer to paste it into. A GitHub Action
 - the configuration must equal the spec's configuration for that unit;
 - the Rosetta corpus must be the pinned one;
 - any Voyager data must be the slices the site publishes;
-- every metric must be a number.
+- the parameter count must be the unit's;
+- every metric must be a number its definition allows: at most 1 for a prediction gain or an R²,
+  at least 0 for a loss, an error or a spread;
+- the card can't hold a field the spec doesn't define, since cards are published as submitted.
 
 The Action rejects duplicates: the same issue, an identical card, or the same volunteer
 re-submitting the same unit. It appends a valid card to `web/data/community_results.json` and
-redeploys the Live Lab. The Work units tab shows each unit's status. A unit is **replicated**
-when runs from at least two volunteers agree within 0.02 on every metric, and marked **runs
-disagree** when they don't. Each volunteer's first run of a unit is the one compared.
+redeploys the Live Lab. The Work units tab shows each unit's status. Each volunteer's first run of a
+unit is the one compared. A unit is **replicated** when at least two of those runs, and more than
+half of them, agree with each other within 0.02 on every metric. So one run that disagrees can't
+undo a replicated unit: it's shown as left out, and doesn't count in that volunteer's tally. When
+there's no such majority, the unit is marked **runs disagree**.
 
-**`recovery/v0`** (`web/js/recovery.js`, issue #13) measures which weak signals two standard
-detectors find at a fixed false-alarm rate. It's `tracks/recovery`'s blinded comparison as a
+**`recovery/v1`** (`web/js/recovery.js`, issue #13) measures which weak signals two standard
+detectors find at a fixed false-alarm rate. It replaced `recovery/v0`, whose de-Doppler search
+used a coarser drift grid (below). It's `tracks/recovery`'s blinded comparison as a
 work unit:
 
 - **Windows:** 1,024 real off-source windows (49 frames x 64 channels), every 4th window of
@@ -370,15 +401,20 @@ work unit:
   unit number.
 - **Blinding:** the de-Doppler search and the energy detector score the shuffled windows
   before the key is joined.
+- **Drift grid:** the search's drift trials are 1/49 channel per frame apart (49 is the frame
+  count), so a straight track ends within half a channel of one it tries. v0's were 4/49 apart,
+  up to 2 channels off, which cost it recovery: 74% of tones at SNR 7 and 1% false alarms,
+  against 94% for v1 ([RESULTS.md](../tracks/recovery/RESULTS.md), milestone 5).
 - **Thresholds:** set on the whole calibration scan at 1% and 0.1% false alarms per window,
-  and pinned in the spec.
+  with the same drift grid, and pinned in the spec.
 - **Card (version 1):** the counts flagged per detector, false-alarm rate, class and strength,
   and the counts flagged by both detectors.
 
 The arithmetic is plain float64 in a fixed order, so a unit's counts are identical everywhere.
 Ingestion reruns the unit and records the card only if its counts match, so recovery cards are
-checked by recomputation, not replication. The Recovery tab adds up recorded units, one card
-per unit number. `tracks/recovery/browser.py` ports the unit to Python, and its tests check that
+checked by recomputation, not replication. v0 cards are still accepted and recomputed under
+v0. The Recovery tab adds up recorded v1 units, one card per unit number, and leaves v0 cards
+out. A unit number deals the same signals under both specs. `tracks/recovery/browser.py` ports the unit to Python, and its tests check that
 both implementations give the same signals, scores and counts.
 
 **`trackb-merge/v0`** (`web/js/merge.js`, issue #20, milestone 4) asks whether runs of Track B's
