@@ -771,6 +771,32 @@ class SkyTests(unittest.TestCase):
         self.assertEqual(east["distance_label"], "Empty sky, 1.0° east of Voyager 1")
         self.assertIsNone(x.sky_of({"tstart": 60000.25, "source_name": "TEST"}), "no pointing in the header, no sky block")
 
+    def test_declination_sign_errors_are_undone_against_the_catalogue_position(self):
+        # What the archive's files and records say, against the catalogue: Proxima Centauri's
+        # packed number, its other form, LHS 1140, Luyten 726-8 A (moved since J2000), HIP 29847.
+        for stored, catalogue, true in [(-61.998289, -62.67949, -62.679489), (-61.3206, -62.67949, -62.6794),
+                                        (-15.406469, -15.2714, -15.271309), (-16.73, -17.9503, -17.947778),
+                                        (-6.558694, -6.1191, -6.119084)]:
+            self.assertAlmostEqual(x.true_declination(stored, catalogue), true, places=5)
+        for dec, catalogue in [(-14.2664, -14.2637), (4.7392, 4.6934), (-30.0, -15.0)]:
+            self.assertEqual(x.true_declination(dec, catalogue), dec, "right, northern, or explained by neither error")
+
+    def test_parkes_reference_scans_say_they_are_off_the_target(self):
+        target = {"name": "Tau Ceti", "position": {"ra_deg": 26.01701, "dec_deg": -15.93748}}
+        def checked(source_name, dec, family="stars"):
+            entry = {"id": "s", "family": family, "source": {"source_name": source_name, "sky": {
+                "ra_hours": 1.734472, "dec_deg": dec, "frame": "J2000", "telescope": "Parkes", "target": "Tau Ceti", "distance_label": "11.9 light-years"}}}
+            x.check_pointing(entry, target)
+            return entry["source"]
+        on = checked("HIP8102_S", -14.0625)
+        self.assertEqual((on["sky"]["dec_deg"], on["sky"]["target"], on["sky"]["header_dec_deg"]), (-15.9375, "Tau Ceti", -14.0625))
+        self.assertNotIn("window_type", on)
+        off = checked("HIP8102_R", -14.5625)
+        self.assertEqual((off["sky"]["dec_deg"], off["sky"]["target"]), (-15.4375, "Tau Ceti (0.5° north)"))
+        self.assertEqual(off["sky"]["distance_label"], "Empty sky, 0.5° north of Tau Ceti")
+        self.assertEqual(off["window_type"], "hit at a reference position, off the target")
+        self.assertNotIn("window_type", checked("HIP8102_R", -14.5625, "blind-window"), "a blind window is one anywhere")
+
     def test_voyager_1_recedes_about_3_6_au_a_year(self):
         self.assertEqual(x.voyager1_distance(57650.78), "≈136 AU from the Sun")  # 2016-09-19
         self.assertEqual(x.voyager1_distance(59046.93), "≈150 AU from the Sun")  # 2020-07-16

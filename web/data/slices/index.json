@@ -2121,13 +2121,14 @@
         "coarse_channel": 98,
         "sky": {
           "ra_hours": 1.651389,
-          "dec_deg": -16.73,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -17.947778,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2016-07-04T12:54:31Z",
           "constellation": "Cetus",
           "telescope": "Green Bank Telescope",
           "target": "Luyten 726-8 A",
-          "distance_label": "8.7 light-years"
+          "distance_label": "8.7 light-years",
+          "header_dec_deg": -16.73
         },
         "url": "https://bldata.berkeley.edu/pipeline/AGBT16A_999_232/holding/spliced_blc0001020304050607_guppi_57573_46471_GJ65A_0009.gpuspec.0000.h5"
       }
@@ -2161,13 +2162,14 @@
         "coarse_channel": 98,
         "sky": {
           "ra_hours": 1.651389,
-          "dec_deg": -16.73,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -17.947778,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2016-07-04T12:54:31Z",
           "constellation": "Cetus",
           "telescope": "Green Bank Telescope",
           "target": "Luyten 726-8 A",
-          "distance_label": "8.7 light-years"
+          "distance_label": "8.7 light-years",
+          "header_dec_deg": -16.73
         },
         "url": "https://bldata.berkeley.edu/pipeline/AGBT16A_999_232/holding/spliced_blc0001020304050607_guppi_57573_46471_GJ65A_0009.gpuspec.0000.h5"
       }
@@ -2619,12 +2621,13 @@
         "coarse_channel": 25,
         "sky": {
           "ra_hours": 6.284832,
-          "dec_deg": -6.558694,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -6.119084,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2021-08-07T12:04:15Z",
           "constellation": "Monoceros",
           "telescope": "Green Bank Telescope",
-          "target": "HIP 29847"
+          "target": "HIP 29847",
+          "header_dec_deg": -6.558694
         },
         "url": "https://bldata.berkeley.edu/blpd30_datax2/blc26_guppi_59433_43455_HIP29847_0044.rawspec.0000.h5"
       }
@@ -2658,12 +2661,13 @@
         "coarse_channel": 25,
         "sky": {
           "ra_hours": 6.284832,
-          "dec_deg": -6.558694,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -6.119084,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2021-08-07T12:04:15Z",
           "constellation": "Monoceros",
           "telescope": "Green Bank Telescope",
-          "target": "HIP 29847"
+          "target": "HIP 29847",
+          "header_dec_deg": -6.558694
         },
         "url": "https://bldata.berkeley.edu/blpd30_datax2/blc26_guppi_59433_43455_HIP29847_0044.rawspec.0000.h5"
       }
@@ -3104,13 +3108,14 @@
         "coarse_channel": 13,
         "sky": {
           "ra_hours": 0.749802,
-          "dec_deg": -15.406469,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -15.271309,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2017-01-21T23:14:45Z",
           "constellation": "Cetus",
           "telescope": "Green Bank Telescope",
           "target": "LHS 1140",
-          "distance_label": "49 light-years"
+          "distance_label": "49 light-years",
+          "header_dec_deg": -15.406469
         },
         "url": "https://bldata.berkeley.edu/pipeline/AGBT16B_999_123/blc00/blc00_guppi_57774_83685_LHS1140_0003.gpuspec.0000.h5"
       }
@@ -3144,13 +3149,14 @@
         "coarse_channel": 13,
         "sky": {
           "ra_hours": 0.749802,
-          "dec_deg": -15.406469,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -15.271309,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2017-01-21T23:14:45Z",
           "constellation": "Cetus",
           "telescope": "Green Bank Telescope",
           "target": "LHS 1140",
-          "distance_label": "49 light-years"
+          "distance_label": "49 light-years",
+          "header_dec_deg": -15.406469
         },
         "url": "https://bldata.berkeley.edu/pipeline/AGBT16B_999_123/blc00/blc00_guppi_57774_83685_LHS1140_0003.gpuspec.0000.h5"
       }
@@ -3186,13 +3192,14 @@
         "coarse_channel": 13,
         "sky": {
           "ra_hours": 0.749802,
-          "dec_deg": -15.406469,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -15.271309,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2017-01-21T23:14:45Z",
           "constellation": "Cetus",
           "telescope": "Green Bank Telescope",
           "target": "LHS 1140",
-          "distance_label": "49 light-years"
+          "distance_label": "49 light-years",
+          "header_dec_deg": -15.406469
         },
         "url": "https://bldata.berkeley.edu/pipeline/AGBT16B_999_123/blc00/blc00_guppi_57774_83685_LHS1140_0003.gpuspec.0000.h5"
       }
@@ -3228,13 +3235,14 @@
         "coarse_channel": 13,
         "sky": {
           "ra_hours": 0.749802,
-          "dec_deg": -15.406469,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -15.271309,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2017-01-21T23:14:45Z",
           "constellation": "Cetus",
           "telescope": "Green Bank Telescope",
           "target": "LHS 1140",
-          "distance_label": "49 light-years"
+          "distance_label": "49 light-years",
+          "header_dec_deg": -15.406469
         },
         "url": "https://bldata.berkeley.edu/pipeline/AGBT16B_999_123/blc00/blc00_guppi_57774_83685_LHS1140_0003.gpuspec.0000.h5"
       }
@@ -3270,13 +3278,14 @@
         "coarse_channel": 13,
         "sky": {
           "ra_hours": 0.749802,
-          "dec_deg": -15.406469,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -15.271309,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2017-01-21T23:14:45Z",
           "constellation": "Cetus",
           "telescope": "Green Bank Telescope",
           "target": "LHS 1140",
-          "distance_label": "49 light-years"
+          "distance_label": "49 light-years",
+          "header_dec_deg": -15.406469
         },
         "url": "https://bldata.berkeley.edu/pipeline/AGBT16B_999_123/blc00/blc00_guppi_57774_83685_LHS1140_0003.gpuspec.0000.h5"
       }
@@ -3743,13 +3752,14 @@
         "time_steps": "the first 16 of 107",
         "sky": {
           "ra_hours": 14.495264,
-          "dec_deg": -61.998289,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -62.679489,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2019-04-29T15:21:41Z",
           "constellation": "Centaurus",
           "telescope": "Parkes",
           "target": "Proxima Centauri",
-          "distance_label": "4.24 light-years"
+          "distance_label": "4.24 light-years",
+          "header_dec_deg": -61.998289
         },
         "url": "http://blpd2.ssl.berkeley.edu/PKSUWL/blc03/PKSUWL/blc03_ProxCen_S_2019-04-29T15:21:41.000.fil"
       }
@@ -3797,13 +3807,14 @@
         "time_steps": "the first 16 of 107",
         "sky": {
           "ra_hours": 14.495264,
-          "dec_deg": -61.998289,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -62.679489,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2019-04-29T15:21:41Z",
           "constellation": "Centaurus",
           "telescope": "Parkes",
           "target": "Proxima Centauri",
-          "distance_label": "4.24 light-years"
+          "distance_label": "4.24 light-years",
+          "header_dec_deg": -61.998289
         },
         "url": "http://blpd2.ssl.berkeley.edu/PKSUWL/blc03/PKSUWL/blc03_ProxCen_S_2019-04-29T15:21:41.000.fil"
       }
@@ -3851,13 +3862,14 @@
         "time_steps": "the first 16 of 107",
         "sky": {
           "ra_hours": 14.495264,
-          "dec_deg": -61.998289,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -62.679489,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2019-04-29T15:21:41Z",
           "constellation": "Centaurus",
           "telescope": "Parkes",
           "target": "Proxima Centauri",
-          "distance_label": "4.24 light-years"
+          "distance_label": "4.24 light-years",
+          "header_dec_deg": -61.998289
         },
         "url": "http://blpd2.ssl.berkeley.edu/PKSUWL/blc03/PKSUWL/blc03_ProxCen_S_2019-04-29T15:21:41.000.fil"
       }
@@ -3907,13 +3919,14 @@
         "time_steps": "the first 16 of 107",
         "sky": {
           "ra_hours": 14.495264,
-          "dec_deg": -61.998289,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -62.679489,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2019-04-29T17:54:26Z",
           "constellation": "Centaurus",
           "telescope": "Parkes",
           "target": "Proxima Centauri",
-          "distance_label": "4.24 light-years"
+          "distance_label": "4.24 light-years",
+          "header_dec_deg": -61.998289
         },
         "url": "http://blpd2.ssl.berkeley.edu/PKSUWL/blc03/PKSUWL/blc03_ProxCen_S_2019-04-29T17:54:26.000.fil"
       }
@@ -3961,13 +3974,14 @@
         "time_steps": "the first 16 of 107",
         "sky": {
           "ra_hours": 14.495264,
-          "dec_deg": -61.998289,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -62.679489,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2019-04-29T17:54:26Z",
           "constellation": "Centaurus",
           "telescope": "Parkes",
           "target": "Proxima Centauri",
-          "distance_label": "4.24 light-years"
+          "distance_label": "4.24 light-years",
+          "header_dec_deg": -61.998289
         },
         "url": "http://blpd2.ssl.berkeley.edu/PKSUWL/blc03/PKSUWL/blc03_ProxCen_S_2019-04-29T17:54:26.000.fil"
       }
@@ -4015,13 +4029,14 @@
         "time_steps": "the first 16 of 107",
         "sky": {
           "ra_hours": 14.495264,
-          "dec_deg": -61.998289,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -62.679489,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2019-04-29T17:54:26Z",
           "constellation": "Centaurus",
           "telescope": "Parkes",
           "target": "Proxima Centauri",
-          "distance_label": "4.24 light-years"
+          "distance_label": "4.24 light-years",
+          "header_dec_deg": -61.998289
         },
         "url": "http://blpd2.ssl.berkeley.edu/PKSUWL/blc03/PKSUWL/blc03_ProxCen_S_2019-04-29T17:54:26.000.fil"
       }
@@ -4068,13 +4083,14 @@
         "coarse_channel": 184,
         "sky": {
           "ra_hours": 1.734472,
-          "dec_deg": -14.5625,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -15.4375,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2017-09-14T15:20:22Z",
           "constellation": "Cetus",
           "telescope": "Parkes",
-          "target": "Tau Ceti",
-          "distance_label": "11.9 light-years"
+          "target": "Tau Ceti (0.5\u00b0 north)",
+          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
+          "header_dec_deg": -14.5625
         },
         "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5"
       }
@@ -4121,13 +4137,14 @@
         "coarse_channel": 184,
         "sky": {
           "ra_hours": 1.734472,
-          "dec_deg": -14.5625,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -15.4375,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2017-09-14T15:20:22Z",
           "constellation": "Cetus",
           "telescope": "Parkes",
-          "target": "Tau Ceti",
-          "distance_label": "11.9 light-years"
+          "target": "Tau Ceti (0.5\u00b0 north)",
+          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
+          "header_dec_deg": -14.5625
         },
         "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5"
       }
@@ -4176,15 +4193,17 @@
         "coarse_channel": 215,
         "sky": {
           "ra_hours": 1.734472,
-          "dec_deg": -14.5625,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -15.4375,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2017-09-14T15:20:22Z",
           "constellation": "Cetus",
           "telescope": "Parkes",
-          "target": "Tau Ceti",
-          "distance_label": "11.9 light-years"
+          "target": "Tau Ceti (0.5\u00b0 north)",
+          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
+          "header_dec_deg": -14.5625
         },
-        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5"
+        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5",
+        "window_type": "hit at a reference position, off the target"
       }
     },
     {
@@ -4231,15 +4250,17 @@
         "coarse_channel": 215,
         "sky": {
           "ra_hours": 1.734472,
-          "dec_deg": -14.5625,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -15.4375,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2017-09-14T15:20:22Z",
           "constellation": "Cetus",
           "telescope": "Parkes",
-          "target": "Tau Ceti",
-          "distance_label": "11.9 light-years"
+          "target": "Tau Ceti (0.5\u00b0 north)",
+          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
+          "header_dec_deg": -14.5625
         },
-        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5"
+        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5",
+        "window_type": "hit at a reference position, off the target"
       }
     },
     {
@@ -4286,15 +4307,17 @@
         "coarse_channel": 215,
         "sky": {
           "ra_hours": 1.734472,
-          "dec_deg": -14.5625,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -15.4375,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2017-09-14T15:20:22Z",
           "constellation": "Cetus",
           "telescope": "Parkes",
-          "target": "Tau Ceti",
-          "distance_label": "11.9 light-years"
+          "target": "Tau Ceti (0.5\u00b0 north)",
+          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
+          "header_dec_deg": -14.5625
         },
-        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5"
+        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5",
+        "window_type": "hit at a reference position, off the target"
       }
     },
     {
@@ -4339,13 +4362,14 @@
         "coarse_channel": 208,
         "sky": {
           "ra_hours": 1.734472,
-          "dec_deg": -14.5625,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -15.4375,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2017-09-29T14:53:53Z",
           "constellation": "Cetus",
           "telescope": "Parkes",
-          "target": "Tau Ceti",
-          "distance_label": "11.9 light-years"
+          "target": "Tau Ceti (0.5\u00b0 north)",
+          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
+          "header_dec_deg": -14.5625
         },
         "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_53633_HIP8102_R_fine.h5"
       }
@@ -4392,13 +4416,14 @@
         "coarse_channel": 208,
         "sky": {
           "ra_hours": 1.734472,
-          "dec_deg": -14.5625,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -15.4375,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2017-09-29T14:53:53Z",
           "constellation": "Cetus",
           "telescope": "Parkes",
-          "target": "Tau Ceti",
-          "distance_label": "11.9 light-years"
+          "target": "Tau Ceti (0.5\u00b0 north)",
+          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
+          "header_dec_deg": -14.5625
         },
         "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_53633_HIP8102_R_fine.h5"
       }
@@ -4447,15 +4472,17 @@
         "coarse_channel": 208,
         "sky": {
           "ra_hours": 1.734472,
-          "dec_deg": -14.5625,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -15.4375,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2017-09-29T14:53:53Z",
           "constellation": "Cetus",
           "telescope": "Parkes",
-          "target": "Tau Ceti",
-          "distance_label": "11.9 light-years"
+          "target": "Tau Ceti (0.5\u00b0 north)",
+          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
+          "header_dec_deg": -14.5625
         },
-        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_53633_HIP8102_R_fine.h5"
+        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_53633_HIP8102_R_fine.h5",
+        "window_type": "hit at a reference position, off the target"
       }
     },
     {
@@ -4502,15 +4529,17 @@
         "coarse_channel": 208,
         "sky": {
           "ra_hours": 1.734472,
-          "dec_deg": -14.5625,
-          "frame": "J2000, the telescope's pointing from the file header",
+          "dec_deg": -15.4375,
+          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
           "epoch": "2017-09-29T14:53:53Z",
           "constellation": "Cetus",
           "telescope": "Parkes",
-          "target": "Tau Ceti",
-          "distance_label": "11.9 light-years"
+          "target": "Tau Ceti (0.5\u00b0 north)",
+          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
+          "header_dec_deg": -14.5625
         },
-        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_53633_HIP8102_R_fine.h5"
+        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_53633_HIP8102_R_fine.h5",
+        "window_type": "hit at a reference position, off the target"
       }
     },
     {

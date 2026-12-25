@@ -37,7 +37,7 @@ export const FAMILIES = [
     real: true,
     window: 'on-target hit',
     control: 'blind-window',
-    about: 'Real Breakthrough Listen scans of SETI targets: nearby stars (Proxima Centauri and Tau Ceti with Parkes, nine more with Green Bank), Boyajian’s Star and a Kepler planet host, TESS and Hipparcos targets, the Andromeda Galaxy, and the interstellar visitors ’Oumuamua and 3I/ATLAS. Each window surrounds one of the strongest narrowband hits a de-Doppler search found while the telescope pointed at the target. Hits like these are almost always human interference. blc1, at 982 MHz towards Proxima Centauri, turned out to be interference too.',
+    about: 'Real Breakthrough Listen scans of SETI targets: nearby stars (Proxima Centauri with Parkes, nine more with Green Bank), Boyajian’s Star and a Kepler planet host, TESS and Hipparcos targets, the Andromeda Galaxy, and the interstellar visitors ’Oumuamua and 3I/ATLAS. Each window surrounds one of the strongest narrowband hits a de-Doppler search found while the telescope pointed at the target. Five hits are from an empty position half a degree from Tau Ceti, which Parkes scans for comparison, so they can’t have come from the star. Hits like these are almost always human interference. blc1, at 982 MHz towards Proxima Centauri, turned out to be interference too.',
   },
   {
     id: 'blind-window',

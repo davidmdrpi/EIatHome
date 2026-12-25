@@ -26,6 +26,7 @@
     {
       "key": "proxcen",
       "name": "Proxima Centauri",
+      "position": {"ra_deg": 217.42896, "dec_deg": -62.67949},
       "distance_label": "4.24 light-years",
       "about": "blc1's window: Parkes (Murriyang) scans of Proxima Centauri from the day blc1 was recorded (2019-04-29), in the coarse channel containing 982.002 MHz, with a window centred on blc1's published frequency in each. Then any Parkes scan of the star.",
       "queries": [
@@ -65,6 +66,7 @@
     {
       "key": "tauceti",
       "name": "Tau Ceti",
+      "position": {"ra_deg": 26.01701, "dec_deg": -15.93748},
       "distance_label": "11.9 light-years",
       "queries": [
         {
@@ -238,6 +240,7 @@
     {
       "key": "hip29847",
       "name": "HIP 29847",
+      "position": {"ra_deg": 94.2726, "dec_deg": -6.1191},
       "about": "A Hipparcos star, observed with Green Bank in 2021. HTTPS, bldata.berkeley.edu/blpd30_datax2.",
       "urls": [
         "https://bldata.berkeley.edu/blpd30_datax2/blc26_guppi_59433_43455_HIP29847_0044.rawspec.0000.h5"
@@ -259,6 +262,7 @@
     {
       "key": "gj65a",
       "name": "Luyten 726-8 A",
+      "position": {"ra_deg": 24.7542, "dec_deg": -17.9503},
       "distance_label": "8.7 light-years",
       "about": "BL Ceti, the brighter of the Luyten 726-8 pair of red-dwarf flare stars (its companion is UV Ceti), observed with Green Bank at L band in 2016. HTTPS, bldata.berkeley.edu/pipeline/AGBT16A_999_232.",
       "urls": [
@@ -281,6 +285,7 @@
     {
       "key": "gj876",
       "name": "Gliese 876",
+      "position": {"ra_deg": 343.3197, "dec_deg": -14.2637},
       "distance_label": "15.2 light-years",
       "about": "A red dwarf with four known planets, observed with Green Bank in 2018. HTTPS, bldata.berkeley.edu/pipeline/AGBT18B_999_03.",
       "urls": [
@@ -292,6 +297,7 @@
     {
       "key": "lhs1140",
       "name": "LHS 1140",
+      "position": {"ra_deg": 11.2472, "dec_deg": -15.2714},
       "distance_label": "49 light-years",
       "about": "A red dwarf whose rocky planet LHS 1140 b orbits in its habitable zone, observed with Green Bank in January 2017. HTTPS, bldata.berkeley.edu/pipeline/AGBT16B_999_123.",
       "urls": [

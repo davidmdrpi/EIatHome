@@ -510,6 +510,53 @@ def pointing(header):
     return (unpack_sexagesimal(ra) if abs(ra) >= 24 else ra), (unpack_sexagesimal(dec) if abs(dec) > 90 else dec)
 
 
+# Some of the archive's files mis-store a southern declination -(D deg M' S"). Either the minutes
+# and seconds are added to -D instead of taken from it, or MMSS.s is added to the packed number
+# -D0000, which then unpacks somewhere else again. A true -d reads back as -(2D + k - d), with
+# these k. Nothing in the number shows it, so it takes the target's catalogue position to tell.
+SIGN_ERRORS = (0.0, 99 / 60 + 100 / 3600 - 1)
+# Parkes alternates scans of the target (source name ending _S) with a reference position half a
+# degree north of it (_R): Price et al. 2020, arXiv:1906.07750, section 2.
+PARKES_REFERENCE_NORTH = 0.5
+
+
+def true_declination(dec, expected):
+    """A header's declination with either sign error above undone, when that puts it where it's
+    expected (0.02 degrees leaves room for proper motion); otherwise as it is."""
+    if expected >= 0 or abs(dec - expected) <= 0.02:
+        return dec
+    for k in SIGN_ERRORS:
+        fixed = -(2 * int(-expected) + k + dec)
+        if abs(fixed - expected) <= 0.02:
+            return fixed
+    return dec
+
+
+def check_pointing(entry, target):
+    """Checks a slice's recorded position against its target's catalogue position (`position` in
+    the pool, degrees), undoes a declination sign error, and says so when the scan is of Parkes's
+    reference position rather than the target."""
+    position, sky, source = target.get("position"), entry["source"]["sky"], entry["source"]
+    if not position:
+        return
+    reference = sky.get("telescope") == "Parkes" and str(source.get("source_name", "")).endswith("_R")
+    ra, expected = position["ra_deg"], position["dec_deg"] + (PARKES_REFERENCE_NORTH if reference else 0)
+    dec = true_declination(sky["dec_deg"], expected)
+    if dec != sky["dec_deg"]:
+        sky["header_dec_deg"] = sky["dec_deg"]
+        sky["dec_deg"] = round(dec, 6)
+        sky["frame"] += ", with the sign error in its declination undone"
+        sky["constellation"] = constellation_at(sky["ra_hours"] * 15, dec)
+    off = separation(sky["ra_hours"] * 15, sky["dec_deg"], ra, expected)
+    if off > 0.1:
+        print(f"  warning: {entry['id']} points {off:.2f}° from where its target's catalogue position puts it")
+    if reference:
+        sky["target"] = f"{target['name']} ({PARKES_REFERENCE_NORTH:g}° north)"
+        sky["distance_label"] = f"Empty sky, {PARKES_REFERENCE_NORTH:g}° north of {target['name']}"
+        if entry["family"] == "stars":
+            source["window_type"] = "hit at a reference position, off the target"
+
+
 def sky_of(header, reference=None):
     """A slice's position on the sky. reference: the source block of the on-source slice an
     off-source window mirrors, whose pointing gives the offset."""
@@ -981,6 +1028,7 @@ def located_slices(cut, target, archive):
         if archive and archive.get("telescope"):
             # The archive's record, over the header: some Parkes files carry Green Bank's id.
             sky["telescope"] = TELESCOPES.get(ARCHIVE_TELESCOPES.get(archive["telescope"]), str(archive["telescope"]))
+        check_pointing(entry, target)
         located.append((payload, entry))
     return located
 
