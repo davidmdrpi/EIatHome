@@ -23,6 +23,7 @@ on:
     paths:
       - tools/slice_pool.json
       - tools/extract_slices.py
+      - tools/constraints.txt
       - .github/workflows/slice-pool.yml
   workflow_dispatch:
 
@@ -47,7 +48,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - run: python -m pip install 'numpy>=1.24' 'h5py>=3.8' 'hdf5plugin>=4.1'
+      - run: python -m pip install -c tools/constraints.txt numpy h5py hdf5plugin
       - name: Cut the pool
         run: python tools/extract_slices.py --pool tools/slice_pool.json --allow-http
       - name: Check every slice

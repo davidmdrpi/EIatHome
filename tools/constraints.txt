@@ -1,0 +1,7 @@
+# Exact versions for tools/extract_slices.py in GitHub Actions: the job that cuts the slice pool and
+# commits it (slice-pool.yml), and its tests in tests.yml. Move them here, never in the workflows.
+#
+#   python -m pip install -c tools/constraints.txt numpy h5py hdf5plugin
+numpy==2.5.5
+h5py==3.16.0
+hdf5plugin==7.1.0

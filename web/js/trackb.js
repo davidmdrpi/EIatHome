@@ -269,12 +269,15 @@ export function mutualInformation(segments, k, d) {
 
 // S1: the tokens of each segment in random order. Same token frequencies, no order; never
 // moves a token into another segment or split.
-export function shuffleWithin(segments, rng) {
+// With a size above 1, runs of that many tokens stay whole and only their order is random. The
+// Rosetta text is sent as two tokens per letter, so a size of 2 puts its letters in random order
+// (S1b): each letter keeps its pair of tokens, and spelling, words and grammar are gone.
+export function shuffleWithin(segments, rng, size = 1) {
   return segments.map((tokens) => {
     const out = Uint16Array.from(tokens);
-    for (let i = out.length - 1; i > 0; i--) {
+    for (let i = Math.floor(out.length / size) - 1; i > 0; i--) {
       const j = Math.floor(rng.next() * (i + 1));
-      [out[i], out[j]] = [out[j], out[i]];
+      for (let s = 0; s < size; s++) [out[i * size + s], out[j * size + s]] = [out[j * size + s], out[i * size + s]];
     }
     return out;
   });
@@ -344,6 +347,9 @@ export const surrogateDraws = (targets) => Math.min(MAX_DRAWS, Math.max(1, Math.
 
 const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
 
+// How many bits context saves at best, against none.
+export const contextGain = (scores) => scores[0].bits - Math.min(...scores.slice(1).map((e) => e.bits));
+
 const MAX_LAG = 24;
 
 // How a control family's frames fall on this family's codebook: its commonest token, the share
@@ -380,7 +386,10 @@ export function controlProfile(controlSegments, trainSegments, centroids, k, dim
 // `streams` holds one draw of each surrogate, which the token model trains on, and
 // `streamCrossEntropy` that draw's own n-gram scores. `entropy`, `crossEntropy` and `compression`
 // are means over `draws` draws.
-export async function analyzeSplits(frameSplits, { k, dim, rng, control = [], tokenizer = null, probe = null }) {
+// letters: for text, { size, rng } adds a surrogate with its letters, `size` tokens each, in random
+// order (see shuffleWithin). It has its own generator, so the other surrogates are the same draws
+// with it or without it.
+export async function analyzeSplits(frameSplits, { k, dim, rng, control = [], tokenizer = null, probe = null, letters = null }) {
   const encoded = tokenize(frameSplits, k, dim, rng, probe ? [...control, probe] : control, tokenizer);
   const { centroids, tokens } = encoded;
   const extra = probe ? encoded.extra.slice(0, -1) : encoded.extra;
@@ -392,6 +401,10 @@ export async function analyzeSplits(frameSplits, { k, dim, rng, control = [], to
     markov: () => mapSplits(tokens, (segments) => sampleMarkov(chain, segments.map((s) => s.length), rng)),
   };
   const streams = { real: tokens, shuffled: surrogates.shuffled(), markov: surrogates.markov() };
+  if (letters) {
+    surrogates.letters = () => mapSplits(tokens, (segments) => shuffleWithin(segments, letters.rng, letters.size));
+    streams.letters = surrogates.letters();
+  }
   const draws = surrogateDraws(targetCount(tokens.test));
   const pooled = (stream) => SPLITS.flatMap((name) => stream[name]);
   const entropy = {};

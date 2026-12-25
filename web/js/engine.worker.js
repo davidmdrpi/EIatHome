@@ -751,7 +751,7 @@ async function runTokenModels({ id, k, splits, control, centroids, seed, arch = 
   let sample = null;
   let parameters = null;
   const fromAnchor = anchor && arch === ANCHOR.arch;
-  for (const name of ['real', 'shuffled', 'markov']) {
+  for (const name of Object.keys(splits)) { // real, then its surrogates
     const progress = (stream, epoch) => post({ type: 'token-lm-progress', id, stream, epoch, epochs: TOKEN_EPOCHS, arch });
     const { model, bits, targets, bestEpoch, optimizer } = await trainTokenModel(name, splits[name], k, seed % 100000, progress, arch, { fromAnchor });
     try {

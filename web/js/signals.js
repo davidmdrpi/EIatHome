@@ -75,13 +75,14 @@ But, in a larger sense, we can not dedicate -- we can not consecrate -- we can n
 
 We the People of the United States, in Order to form a more perfect Union, establish Justice, insure domestic Tranquility, provide for the common defence, promote the general Welfare, and secure the Blessings of Liberty to ourselves and our Posterity, do ordain and establish this Constitution for the United States of America.`;
 
-// UTF-8 bytes -> 4-bit symbols (high nibble, then low nibble). No compression, no scrambling.
 // The Wow! signal's intensities on the Big Ear printout, one character per 12-second reading,
 // in units of the background noise: 0–9, then A = 10 to Z = 35. A character gives the whole
 // number below the reading, so the reconstruction uses the middle of each unit.
 export const WOW_PRINTOUT = '6EQUJ5';
 export const wowIntensities = () => [...WOW_PRINTOUT].map((c) => parseInt(c, 36) + 0.5);
 
+// UTF-8 bytes -> 4-bit symbols (high nibble, then low nibble). No compression, no scrambling.
+export const SYMBOLS_PER_LETTER = 2; // for ASCII, one byte a letter
 export function textToSymbols(text) {
   const bytes = new TextEncoder().encode(text);
   const symbols = new Uint8Array(bytes.length * 2);

@@ -134,6 +134,12 @@ test('both token models find the structure in Rosetta text but not in shuffled t
   const k = Number(await page.inputValue('#k'));
   const window = 32;
   const sizes = { gru: 32, transformer: matchedTokenWidth(k, window) };
+  // The control that says how much of that structure is language: the same letters in random order.
+  const ngram = await page.$$eval('#tb-entropy-table tbody tr', (trs) => trs.map((tr) => [...tr.cells].map((td) => td.textContent)));
+  assert.deepEqual(ngram.map(([name]) => name), ['real', 'shuffled', 'Markov-1', 'letters shuffled']);
+  const saved = Object.fromEntries(ngram.map(([name, none, ...context]) => [name, Number(none) - Math.min(...context.slice(0, 3).map(Number))]));
+  assert.ok(saved.shuffled < saved['letters shuffled'] - 0.5 && saved['letters shuffled'] < saved.real - 0.1, JSON.stringify(saved));
+  assert.match(await page.textContent('#tb-control-note'), /^Is it language\? .* So \d+% of the improvement is letter coding, and the order of the letters adds the other 0\.\d+ bits\.$/);
   for (const [arch, label] of [['gru', 'GRU'], ['transformer', 'Transformer']]) {
     await page.selectOption('#tb-lm-arch', arch);
     await page.click('#tb-lm');
@@ -143,6 +149,8 @@ test('both token models find the structure in Rosetta text but not in shuffled t
     const rows = await page.$$eval('#tb-lm-table tbody tr', (trs) => trs.map((tr) => [...tr.cells].map((td) => td.textContent)));
     const bits = Object.fromEntries(rows.map(([name, model, , noContext]) => [name, { model: Number(model), noContext: Number(noContext) }]));
     assert.ok(bits.real.model < bits.shuffled.model - 0.5, `${arch}: ${JSON.stringify(bits)}`);
+    const letters = bits['letters shuffled'].model;
+    assert.ok(letters < bits.shuffled.model - 0.3, `${arch}: it learns the letters’ coding: ${JSON.stringify(bits)}`);
     assert.ok(Math.abs(bits.shuffled.model - bits.shuffled.noContext) < 0.3, `${arch}: early stopping keeps shuffled near its no-context entropy`);
     for (const [name, b] of Object.entries(bits)) assert.ok(b.model > 0.5, `${arch} ${name}: a model that could see the next token would score near 0 bits`);
     assert.equal(await page.isVisible('#tb-lm-sample'), true);

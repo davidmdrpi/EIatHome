@@ -1111,6 +1111,11 @@ def run_pool(args):
     for payload, entry in final:
         if payload is not None:
             (args.out / entry["file"]).write_bytes(payload)
+    # A slice cut again from the same window keeps its record. Its fitted drift can differ by about
+    # 1e-11 from one processor to another, which would otherwise make a refresh on a different
+    # machine look like a change.
+    recorded = {e["id"]: e for e in previous}
+    entries = [recorded[e["id"]] if e["id"] in recorded and same_slice(recorded[e["id"]], e) else e for e in entries]
     write_manifest(manifest_path, kept + entries)
     new = sum(1 for payload, _ in final if payload is not None)
     print(f"Pool {pool['id']}: {len(entries)} slices from {sum(1 for _, n, _ in report if n)} targets "
@@ -1122,6 +1127,15 @@ def run_pool(args):
                          "the rest of the pool was refreshed. Run it again to refresh them.")
     if not entries:
         raise SystemExit("The pool produced no slices.")
+
+
+def same_slice(a, b):
+    """Whether two manifest entries say the same thing, up to rounding in the last digits."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(same_slice(a[k], b[k]) for k in a)
+    if isinstance(a, float) and isinstance(b, float):
+        return math.isclose(a, b, rel_tol=0, abs_tol=1e-9)
+    return a == b
 
 
 def write_manifest(path, entries):
