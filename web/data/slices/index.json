@@ -4042,504 +4042,278 @@
       }
     },
     {
-      "id": "tauceti-58010-55222-blind-1",
+      "id": "tauceti-58023-63280-blind-1",
       "family": "blind-window",
       "group": "blind window",
-      "file": "tauceti-58010-55222-blind-1.bin",
+      "file": "tauceti-58023-63280-blind-1.bin",
       "dtype": "float32-le",
       "shape": [
         16,
         256
       ],
       "units": "noise sigma, bandpass-flattened",
-      "sha256": "35ece73903f59e5b8627a523321aa0d50e0bfbe34389752cb83a8be733e3611c",
+      "sha256": "ff3582173e5c817f9a6f8d70182dcdd99753d47c11e328ad070de3c92e2460e1",
       "source": {
-        "file": "Parkes_58010_55222_HIP8102_R_fine.h5",
-        "source_name": "HIP8102_R",
-        "tstart_mjd": 58010.63914351852,
-        "fch1_mhz": 3283.01953125,
+        "file": "Parkes_58023_63280_HIP8102_S_fine.h5",
+        "source_name": "HIP8102_S",
+        "tstart_mjd": 58023.732407407406,
+        "fch1_mhz": 3151.183592353016,
         "foff_hz": 2.7939677238464355,
         "tsamp_s": 18.253611008,
-        "first_channel": 713280,
-        "centre_freq_mhz": 3285.012770175934,
-        "snr": 3.7080798149108887,
+        "first_channel": 684130,
+        "centre_freq_mhz": 3153.0953871198,
+        "snr": 4.56134557723999,
         "pool": {
           "id": "sky-pool/v1",
           "key": "tauceti"
         },
         "archive": {
-          "target": "HIP8102_R",
+          "target": "HIP8102_S",
           "telescope": "Parkes",
-          "utc": "Thu, 14 Sep 2017 15:20:22 GMT",
-          "mjd": 58010.63914351852,
+          "utc": "Wed, 27 Sep 2017 17:34:39 GMT",
+          "mjd": 58023.732395833336,
           "ra": 26.0170833333,
-          "decl": -14.5625,
-          "center_freq": 3094.0546875,
+          "decl": -14.0625,
+          "center_freq": 3136.535154853,
           "file_type": "HDF5",
-          "size": 12076990031,
-          "md5sum": "f3cd359da37d13a6f2d61a23b6107699",
-          "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5"
+          "size": 9744870728,
+          "md5sum": "68f68e67e2ae088d605eb6d4d1a28790",
+          "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58023_63280_HIP8102_S_fine.h5"
         },
-        "coarse_channel": 184,
+        "coarse_channel": 69,
+        "time_steps": "the first 16 of 24",
         "sky": {
           "ra_hours": 1.734472,
-          "dec_deg": -15.4375,
+          "dec_deg": -15.9375,
           "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
-          "epoch": "2017-09-14T15:20:22Z",
+          "epoch": "2017-09-27T17:34:40Z",
           "constellation": "Cetus",
           "telescope": "Parkes",
-          "target": "Tau Ceti (0.5\u00b0 north)",
-          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
-          "header_dec_deg": -14.5625
+          "target": "Tau Ceti",
+          "distance_label": "11.9 light-years",
+          "header_dec_deg": -14.0625
         },
-        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5"
+        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58023_63280_HIP8102_S_fine.h5"
       }
     },
     {
-      "id": "tauceti-58010-55222-blind-2",
+      "id": "tauceti-58023-63280-blind-2",
       "family": "blind-window",
       "group": "blind window",
-      "file": "tauceti-58010-55222-blind-2.bin",
+      "file": "tauceti-58023-63280-blind-2.bin",
       "dtype": "float32-le",
       "shape": [
         16,
         256
       ],
       "units": "noise sigma, bandpass-flattened",
-      "sha256": "b0d5107bd9fa5f80323b57b9236c0d243b332897fdc9ce436cdde1b5d92e5de8",
+      "sha256": "f69baf833922efa6fbb7f7f500a3e31575b37f27bccc5541d41edd82aa722f92",
       "source": {
-        "file": "Parkes_58010_55222_HIP8102_R_fine.h5",
-        "source_name": "HIP8102_R",
-        "tstart_mjd": 58010.63914351852,
-        "fch1_mhz": 3283.01953125,
+        "file": "Parkes_58023_63280_HIP8102_S_fine.h5",
+        "source_name": "HIP8102_S",
+        "tstart_mjd": 58023.732407407406,
+        "fch1_mhz": 3151.183592353016,
         "foff_hz": 2.7939677238464355,
         "tsamp_s": 18.253611008,
-        "first_channel": 930053,
-        "centre_freq_mhz": 3285.618426941335,
-        "snr": 3.8909013271331787,
+        "first_channel": 495749,
+        "centre_freq_mhz": 3152.569056686014,
+        "snr": 3.74039888381958,
         "pool": {
           "id": "sky-pool/v1",
           "key": "tauceti"
         },
         "archive": {
-          "target": "HIP8102_R",
+          "target": "HIP8102_S",
           "telescope": "Parkes",
-          "utc": "Thu, 14 Sep 2017 15:20:22 GMT",
-          "mjd": 58010.63914351852,
+          "utc": "Wed, 27 Sep 2017 17:34:39 GMT",
+          "mjd": 58023.732395833336,
           "ra": 26.0170833333,
-          "decl": -14.5625,
-          "center_freq": 3094.0546875,
+          "decl": -14.0625,
+          "center_freq": 3136.535154853,
           "file_type": "HDF5",
-          "size": 12076990031,
-          "md5sum": "f3cd359da37d13a6f2d61a23b6107699",
-          "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5"
+          "size": 9744870728,
+          "md5sum": "68f68e67e2ae088d605eb6d4d1a28790",
+          "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58023_63280_HIP8102_S_fine.h5"
         },
-        "coarse_channel": 184,
+        "coarse_channel": 69,
+        "time_steps": "the first 16 of 24",
         "sky": {
           "ra_hours": 1.734472,
-          "dec_deg": -15.4375,
+          "dec_deg": -15.9375,
           "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
-          "epoch": "2017-09-14T15:20:22Z",
+          "epoch": "2017-09-27T17:34:40Z",
           "constellation": "Cetus",
           "telescope": "Parkes",
-          "target": "Tau Ceti (0.5\u00b0 north)",
-          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
-          "header_dec_deg": -14.5625
+          "target": "Tau Ceti",
+          "distance_label": "11.9 light-years",
+          "header_dec_deg": -14.0625
         },
-        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5"
+        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58023_63280_HIP8102_S_fine.h5"
       }
     },
     {
-      "id": "tauceti-58010-55222-hit-1",
+      "id": "tauceti-58023-63280-hit-1",
       "family": "stars",
       "group": "hit",
-      "file": "tauceti-58010-55222-hit-1.bin",
+      "file": "tauceti-58023-63280-hit-1.bin",
       "dtype": "float32-le",
       "shape": [
         16,
         256
       ],
       "units": "noise sigma, bandpass-flattened",
-      "sha256": "5727ae3ce32a2daa4a7c6052049829222750a64e535406b278a4d0f9ed900736",
+      "sha256": "4fed74eff51ecbc1eafc7e09e4dfcf49264fceb7300cc72d75a826182c215b6c",
       "source": {
-        "file": "Parkes_58010_55222_HIP8102_R_fine.h5",
-        "source_name": "HIP8102_R",
-        "tstart_mjd": 58010.63914351852,
-        "fch1_mhz": 3373.83984375,
+        "file": "Parkes_58023_63280_HIP8102_S_fine.h5",
+        "source_name": "HIP8102_S",
+        "tstart_mjd": 58023.732407407406,
+        "fch1_mhz": 3151.183592353016,
         "foff_hz": 2.7939677238464355,
         "tsamp_s": 18.253611008,
-        "first_channel": 404439,
-        "centre_freq_mhz": 3374.9701901076724,
-        "drift_channels_per_step": 0.25549105943240724,
-        "drift_hz_per_s": 0.03910644164996316,
-        "snr": 476.33636474609375,
+        "first_channel": 649989,
+        "centre_freq_mhz": 3152.999998600149,
+        "drift_channels_per_step": 0.02113095032800835,
+        "drift_hz_per_s": 0.003234384317973167,
+        "snr": 49.943199157714844,
         "pool": {
           "id": "sky-pool/v1",
           "key": "tauceti"
         },
         "archive": {
-          "target": "HIP8102_R",
+          "target": "HIP8102_S",
           "telescope": "Parkes",
-          "utc": "Thu, 14 Sep 2017 15:20:22 GMT",
-          "mjd": 58010.63914351852,
+          "utc": "Wed, 27 Sep 2017 17:34:39 GMT",
+          "mjd": 58023.732395833336,
           "ra": 26.0170833333,
-          "decl": -14.5625,
-          "center_freq": 3094.0546875,
+          "decl": -14.0625,
+          "center_freq": 3136.535154853,
           "file_type": "HDF5",
-          "size": 12076990031,
-          "md5sum": "f3cd359da37d13a6f2d61a23b6107699",
-          "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5"
+          "size": 9744870728,
+          "md5sum": "68f68e67e2ae088d605eb6d4d1a28790",
+          "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58023_63280_HIP8102_S_fine.h5"
         },
-        "coarse_channel": 215,
+        "coarse_channel": 69,
+        "time_steps": "the first 16 of 24",
         "sky": {
           "ra_hours": 1.734472,
-          "dec_deg": -15.4375,
+          "dec_deg": -15.9375,
           "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
-          "epoch": "2017-09-14T15:20:22Z",
+          "epoch": "2017-09-27T17:34:40Z",
           "constellation": "Cetus",
           "telescope": "Parkes",
-          "target": "Tau Ceti (0.5\u00b0 north)",
-          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
-          "header_dec_deg": -14.5625
+          "target": "Tau Ceti",
+          "distance_label": "11.9 light-years",
+          "header_dec_deg": -14.0625
         },
-        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5",
-        "window_type": "hit at a reference position, off the target"
+        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58023_63280_HIP8102_S_fine.h5"
       }
     },
     {
-      "id": "tauceti-58010-55222-hit-2",
-      "family": "stars",
-      "group": "hit",
-      "file": "tauceti-58010-55222-hit-2.bin",
-      "dtype": "float32-le",
-      "shape": [
-        16,
-        256
-      ],
-      "units": "noise sigma, bandpass-flattened",
-      "sha256": "82f6884fd98b2275aa9497c90690fdd920d97efb40670882aec83f0f36ad9e38",
-      "source": {
-        "file": "Parkes_58010_55222_HIP8102_R_fine.h5",
-        "source_name": "HIP8102_R",
-        "tstart_mjd": 58010.63914351852,
-        "fch1_mhz": 3373.83984375,
-        "foff_hz": 2.7939677238464355,
-        "tsamp_s": 18.253611008,
-        "first_channel": 463466,
-        "centre_freq_mhz": 3375.1351113865508,
-        "drift_channels_per_step": 1.0416767790912067,
-        "drift_hz_per_s": 0.15944304380024318,
-        "snr": 43.94902038574219,
-        "pool": {
-          "id": "sky-pool/v1",
-          "key": "tauceti"
-        },
-        "archive": {
-          "target": "HIP8102_R",
-          "telescope": "Parkes",
-          "utc": "Thu, 14 Sep 2017 15:20:22 GMT",
-          "mjd": 58010.63914351852,
-          "ra": 26.0170833333,
-          "decl": -14.5625,
-          "center_freq": 3094.0546875,
-          "file_type": "HDF5",
-          "size": 12076990031,
-          "md5sum": "f3cd359da37d13a6f2d61a23b6107699",
-          "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5"
-        },
-        "coarse_channel": 215,
-        "sky": {
-          "ra_hours": 1.734472,
-          "dec_deg": -15.4375,
-          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
-          "epoch": "2017-09-14T15:20:22Z",
-          "constellation": "Cetus",
-          "telescope": "Parkes",
-          "target": "Tau Ceti (0.5\u00b0 north)",
-          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
-          "header_dec_deg": -14.5625
-        },
-        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5",
-        "window_type": "hit at a reference position, off the target"
-      }
-    },
-    {
-      "id": "tauceti-58010-55222-hit-3",
-      "family": "stars",
-      "group": "hit",
-      "file": "tauceti-58010-55222-hit-3.bin",
-      "dtype": "float32-le",
-      "shape": [
-        16,
-        256
-      ],
-      "units": "noise sigma, bandpass-flattened",
-      "sha256": "6371985e9f5608a399f2f89e5c8487d401db59cd8a40343082013e97383f68ac",
-      "source": {
-        "file": "Parkes_58010_55222_HIP8102_R_fine.h5",
-        "source_name": "HIP8102_R",
-        "tstart_mjd": 58010.63914351852,
-        "fch1_mhz": 3373.83984375,
-        "foff_hz": 2.7939677238464355,
-        "tsamp_s": 18.253611008,
-        "first_channel": 495542,
-        "centre_freq_mhz": 3375.224729574903,
-        "drift_channels_per_step": 0.45704579164097986,
-        "drift_hz_per_s": 0.0699571821490599,
-        "snr": 35.576072692871094,
-        "pool": {
-          "id": "sky-pool/v1",
-          "key": "tauceti"
-        },
-        "archive": {
-          "target": "HIP8102_R",
-          "telescope": "Parkes",
-          "utc": "Thu, 14 Sep 2017 15:20:22 GMT",
-          "mjd": 58010.63914351852,
-          "ra": 26.0170833333,
-          "decl": -14.5625,
-          "center_freq": 3094.0546875,
-          "file_type": "HDF5",
-          "size": 12076990031,
-          "md5sum": "f3cd359da37d13a6f2d61a23b6107699",
-          "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5"
-        },
-        "coarse_channel": 215,
-        "sky": {
-          "ra_hours": 1.734472,
-          "dec_deg": -15.4375,
-          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
-          "epoch": "2017-09-14T15:20:22Z",
-          "constellation": "Cetus",
-          "telescope": "Parkes",
-          "target": "Tau Ceti (0.5\u00b0 north)",
-          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
-          "header_dec_deg": -14.5625
-        },
-        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58010_55222_HIP8102_R_fine.h5",
-        "window_type": "hit at a reference position, off the target"
-      }
-    },
-    {
-      "id": "tauceti-58025-53633-blind-1",
+      "id": "tauceti-58025-54674-blind-1",
       "family": "blind-window",
       "group": "blind window",
-      "file": "tauceti-58025-53633-blind-1.bin",
+      "file": "tauceti-58025-54674-blind-1.bin",
       "dtype": "float32-le",
       "shape": [
         16,
         256
       ],
       "units": "noise sigma, bandpass-flattened",
-      "sha256": "659af404f72febf46ca7ccce4edf382a7f2a31cef4931b13470ed3149eaa3ed5",
+      "sha256": "5d0be84f6913fb3134ec9b45efd1db66ab015c1595aa707fbd5d7956b5fb0b6e",
       "source": {
-        "file": "Parkes_58025_53633_HIP8102_R_fine.h5",
-        "source_name": "HIP8102_R",
-        "tstart_mjd": 58025.62075231481,
-        "fch1_mhz": 3353.33203125,
+        "file": "Parkes_58025_54674_HIP8102_S_fine.h5",
+        "source_name": "HIP8102_S",
+        "tstart_mjd": 58025.63280092592,
+        "fch1_mhz": 2849.42578125,
         "foff_hz": 2.7939677238464355,
         "tsamp_s": 18.253611008,
-        "first_channel": 430016,
-        "centre_freq_mhz": 3354.533839702606,
-        "snr": 4.078487873077393,
+        "first_channel": 443744,
+        "centre_freq_mhz": 2850.665945291519,
+        "snr": 4.001829147338867,
         "pool": {
           "id": "sky-pool/v1",
           "key": "tauceti"
         },
         "archive": {
-          "target": "HIP8102_R",
+          "target": "HIP8102_S",
           "telescope": "Parkes",
-          "utc": "Fri, 29 Sep 2017 14:53:52 GMT",
-          "mjd": 58025.62074074074,
+          "utc": "Fri, 29 Sep 2017 15:11:14 GMT",
+          "mjd": 58025.63280092592,
           "ra": 26.0170833333,
-          "decl": -14.5625,
+          "decl": -14.0625,
           "center_freq": 3094.0546875,
           "file_type": "HDF5",
-          "size": 12073805192,
-          "md5sum": "d54a095e68eef1e0909e826312aa5ee8",
-          "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_53633_HIP8102_R_fine.h5"
+          "size": 12062209468,
+          "md5sum": "94b0342d556d41a5fb7dd237452e0936",
+          "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_54674_HIP8102_S_fine.h5"
         },
-        "coarse_channel": 208,
+        "coarse_channel": 36,
         "sky": {
           "ra_hours": 1.734472,
-          "dec_deg": -15.4375,
+          "dec_deg": -15.9375,
           "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
-          "epoch": "2017-09-29T14:53:53Z",
+          "epoch": "2017-09-29T15:11:14Z",
           "constellation": "Cetus",
           "telescope": "Parkes",
-          "target": "Tau Ceti (0.5\u00b0 north)",
-          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
-          "header_dec_deg": -14.5625
+          "target": "Tau Ceti",
+          "distance_label": "11.9 light-years",
+          "header_dec_deg": -14.0625
         },
-        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_53633_HIP8102_R_fine.h5"
+        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_54674_HIP8102_S_fine.h5"
       }
     },
     {
-      "id": "tauceti-58025-53633-blind-2",
+      "id": "tauceti-58025-54674-blind-2",
       "family": "blind-window",
       "group": "blind window",
-      "file": "tauceti-58025-53633-blind-2.bin",
+      "file": "tauceti-58025-54674-blind-2.bin",
       "dtype": "float32-le",
       "shape": [
         16,
         256
       ],
       "units": "noise sigma, bandpass-flattened",
-      "sha256": "9bb3d4296105cbd9df83a858aa1032f45a15b8c7313b2a8c42d9dccb91845693",
+      "sha256": "72e464cc617f9b9267d2bb617b5d2bc227542c5d5b50ff78d2098220641be00e",
       "source": {
-        "file": "Parkes_58025_53633_HIP8102_R_fine.h5",
-        "source_name": "HIP8102_R",
-        "tstart_mjd": 58025.62075231481,
-        "fch1_mhz": 3353.33203125,
+        "file": "Parkes_58025_54674_HIP8102_S_fine.h5",
+        "source_name": "HIP8102_S",
+        "tstart_mjd": 58025.63280092592,
+        "fch1_mhz": 2849.42578125,
         "foff_hz": 2.7939677238464355,
         "tsamp_s": 18.253611008,
-        "first_channel": 464912,
-        "centre_freq_mhz": 3354.6313380002975,
-        "snr": 4.372624397277832,
+        "first_channel": 448026,
+        "centre_freq_mhz": 2850.6779090613127,
+        "snr": 4.1132965087890625,
         "pool": {
           "id": "sky-pool/v1",
           "key": "tauceti"
         },
         "archive": {
-          "target": "HIP8102_R",
+          "target": "HIP8102_S",
           "telescope": "Parkes",
-          "utc": "Fri, 29 Sep 2017 14:53:52 GMT",
-          "mjd": 58025.62074074074,
+          "utc": "Fri, 29 Sep 2017 15:11:14 GMT",
+          "mjd": 58025.63280092592,
           "ra": 26.0170833333,
-          "decl": -14.5625,
+          "decl": -14.0625,
           "center_freq": 3094.0546875,
           "file_type": "HDF5",
-          "size": 12073805192,
-          "md5sum": "d54a095e68eef1e0909e826312aa5ee8",
-          "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_53633_HIP8102_R_fine.h5"
+          "size": 12062209468,
+          "md5sum": "94b0342d556d41a5fb7dd237452e0936",
+          "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_54674_HIP8102_S_fine.h5"
         },
-        "coarse_channel": 208,
+        "coarse_channel": 36,
         "sky": {
           "ra_hours": 1.734472,
-          "dec_deg": -15.4375,
+          "dec_deg": -15.9375,
           "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
-          "epoch": "2017-09-29T14:53:53Z",
+          "epoch": "2017-09-29T15:11:14Z",
           "constellation": "Cetus",
           "telescope": "Parkes",
-          "target": "Tau Ceti (0.5\u00b0 north)",
-          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
-          "header_dec_deg": -14.5625
+          "target": "Tau Ceti",
+          "distance_label": "11.9 light-years",
+          "header_dec_deg": -14.0625
         },
-        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_53633_HIP8102_R_fine.h5"
-      }
-    },
-    {
-      "id": "tauceti-58025-53633-hit-1",
-      "family": "stars",
-      "group": "hit",
-      "file": "tauceti-58025-53633-hit-1.bin",
-      "dtype": "float32-le",
-      "shape": [
-        16,
-        256
-      ],
-      "units": "noise sigma, bandpass-flattened",
-      "sha256": "d70e27bbf02602437fcf78d682307f593e5ebf4eda6c792a51829be5e98ba17b",
-      "source": {
-        "file": "Parkes_58025_53633_HIP8102_R_fine.h5",
-        "source_name": "HIP8102_R",
-        "tstart_mjd": 58025.62075231481,
-        "fch1_mhz": 3353.33203125,
-        "foff_hz": 2.7939677238464355,
-        "tsamp_s": 18.253611008,
-        "first_channel": 954775,
-        "centre_freq_mhz": 3355.999999972396,
-        "drift_channels_per_step": 0.02396379179214637,
-        "drift_hz_per_s": 0.0036679898995814674,
-        "snr": 51.77531433105469,
-        "pool": {
-          "id": "sky-pool/v1",
-          "key": "tauceti"
-        },
-        "archive": {
-          "target": "HIP8102_R",
-          "telescope": "Parkes",
-          "utc": "Fri, 29 Sep 2017 14:53:52 GMT",
-          "mjd": 58025.62074074074,
-          "ra": 26.0170833333,
-          "decl": -14.5625,
-          "center_freq": 3094.0546875,
-          "file_type": "HDF5",
-          "size": 12073805192,
-          "md5sum": "d54a095e68eef1e0909e826312aa5ee8",
-          "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_53633_HIP8102_R_fine.h5"
-        },
-        "coarse_channel": 208,
-        "sky": {
-          "ra_hours": 1.734472,
-          "dec_deg": -15.4375,
-          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
-          "epoch": "2017-09-29T14:53:53Z",
-          "constellation": "Cetus",
-          "telescope": "Parkes",
-          "target": "Tau Ceti (0.5\u00b0 north)",
-          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
-          "header_dec_deg": -14.5625
-        },
-        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_53633_HIP8102_R_fine.h5",
-        "window_type": "hit at a reference position, off the target"
-      }
-    },
-    {
-      "id": "tauceti-58025-53633-hit-2",
-      "family": "stars",
-      "group": "hit",
-      "file": "tauceti-58025-53633-hit-2.bin",
-      "dtype": "float32-le",
-      "shape": [
-        16,
-        256
-      ],
-      "units": "noise sigma, bandpass-flattened",
-      "sha256": "b47602d2c3f0c3e0fc20cdcb7acbcb994ee6a48efaf81e2a214b95a2f9a2a0ec",
-      "source": {
-        "file": "Parkes_58025_53633_HIP8102_R_fine.h5",
-        "source_name": "HIP8102_R",
-        "tstart_mjd": 58025.62075231481,
-        "fch1_mhz": 3353.33203125,
-        "foff_hz": 2.7939677238464355,
-        "tsamp_s": 18.253611008,
-        "first_channel": 474210,
-        "centre_freq_mhz": 3354.6573155140063,
-        "drift_channels_per_step": -2.6725328060098015,
-        "drift_hz_per_s": -0.40906812343265053,
-        "snr": 47.33203887939453,
-        "pool": {
-          "id": "sky-pool/v1",
-          "key": "tauceti"
-        },
-        "archive": {
-          "target": "HIP8102_R",
-          "telescope": "Parkes",
-          "utc": "Fri, 29 Sep 2017 14:53:52 GMT",
-          "mjd": 58025.62074074074,
-          "ra": 26.0170833333,
-          "decl": -14.5625,
-          "center_freq": 3094.0546875,
-          "file_type": "HDF5",
-          "size": 12073805192,
-          "md5sum": "d54a095e68eef1e0909e826312aa5ee8",
-          "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_53633_HIP8102_R_fine.h5"
-        },
-        "coarse_channel": 208,
-        "sky": {
-          "ra_hours": 1.734472,
-          "dec_deg": -15.4375,
-          "frame": "J2000, the telescope's pointing from the file header, with the sign error in its declination undone",
-          "epoch": "2017-09-29T14:53:53Z",
-          "constellation": "Cetus",
-          "telescope": "Parkes",
-          "target": "Tau Ceti (0.5\u00b0 north)",
-          "distance_label": "Empty sky, 0.5\u00b0 north of Tau Ceti",
-          "header_dec_deg": -14.5625
-        },
-        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_53633_HIP8102_R_fine.h5",
-        "window_type": "hit at a reference position, off the target"
+        "url": "http://blpd8.ssl.berkeley.edu/dl/Parkes_58025_54674_HIP8102_S_fine.h5"
       }
     },
     {

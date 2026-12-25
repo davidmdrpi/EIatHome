@@ -39,7 +39,7 @@ or your computer ([more on safety](docs/background.md#safety-for-volunteers)).
 None of this is a detection, and it isn't meant to be: nearly every candidate signal is human-made
 interference.
 
-**Status: early, and running.** The data are 127 small windows of real observations, among them
+**Status: early, and running.** The data are 123 small windows of real observations, among them
 Voyager 1 in two Green Bank sessions (2016 and 2020). Two sessions are few: a Voyager score can
 come from a session the model also trained on. What's done and what's next is in the
 [roadmap](docs/roadmap.md).

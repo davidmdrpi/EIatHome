@@ -111,7 +111,7 @@ test('the marker card says where a sample came from and how its window was cut',
     assert.equal(card.window, s.source.window_type ?? familyById[s.family].window);
     assert.ok(card.target, `${s.id} names its target`);
     assert.ok(card.telescope && card.mjd && card.freqMhz && card.snr !== null, `${s.id}: ${JSON.stringify(card)}`);
-    const kind = s.source.window_type ? /^(Window at |Hit at a reference position, off the target · )/ : s.family === 'stars' ? /^On-target hit · / : /^Random blind window · /;
+    const kind = s.source.window_type ? /^Window at / : s.family === 'stars' ? /^On-target hit · / : /^Random blind window · /;
     assert.match(sampleLines(card)[0], kind);
   }
 });
@@ -150,16 +150,15 @@ test('the slice pool stays small, located and credited', async () => {
     assert.ok(keys.has(s.source.pool.key), `${s.id} comes from a target in the pool`);
     assert.ok(located(s), `${s.id} says where the telescope pointed`);
     const target = pool.targets.find((t) => t.key === s.source.pool.key);
-    assert.equal(s.source.sky.target.replace(' (0.5° north)', ''), target.name);
+    assert.equal(s.source.sky.target, target.name);
     // Southern targets carry their catalogue position, because the archive's files mis-store
-    // some southern declinations: every slice is at its target, or at Parkes's reference position.
+    // some southern declinations. Every slice is at its target, never at the empty reference
+    // position Parkes scans half a degree north of it.
     if (s.source.sky.dec_deg < 0) assert.ok(target.position, `${target.name} needs a catalogue position`);
     if (target.position) {
-      const reference = /_R$/.test(s.source.source_name);
       const at = vec(s.source.sky.ra_hours * 15, s.source.sky.dec_deg);
-      const off = angleBetween(at, vec(target.position.ra_deg, target.position.dec_deg + (reference ? 0.5 : 0)));
+      const off = angleBetween(at, vec(target.position.ra_deg, target.position.dec_deg));
       assert.ok(off < 0.02, `${s.id} is ${off.toFixed(3)}° from where it should be`);
-      assert.equal(s.source.sky.target.endsWith('(0.5° north)'), reference, `${s.id} says so when it isn't on the target`);
     }
     assert.ok(Number.isFinite(s.startMjd) && Number.isFinite(Number(s.source.centre_freq_mhz)) && s.source.sky.telescope, s.id);
     if (s.source.archive) assert.match(s.source.archive.md5sum ?? '', /^[0-9a-f]{32}$/, `${s.id} records the archive's MD5 of its file`);

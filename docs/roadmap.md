@@ -39,7 +39,7 @@ Checked items are done. Pick any open one, and say in an issue that you're worki
 - [ ] Add a third Voyager session: two are published, and holding out a whole one in Track B needs three ([how](../web/data/slices/README.md#rebuilding-them))
 - [ ] Add slices of a public SETI signal of interest as a second real-data preset (the slice pool has two windows at blc1's frequency from Parkes's 2019-04-29 scans of Proxima Centauri, but blc1 doesn't stand out in their first 16 steps)
 - [x] One-click random sky sample: a random real slice, its pointing on the sky map with the slice in its card, then Track A and Track B on its family
-- [x] A slice pool from the Breakthrough Listen Open Data Archive (cut in CI) and bldata.berkeley.edu's HTTPS directories: 106 slices from 18 SETI targets (nearby stars, Boyajian's Star, the Andromeda Galaxy, the interstellar visitors 'Oumuamua and 3I/ATLAS, ...) and Voyager 1, on-target hits and blind windows at seeded random frequencies (`tools/slice_pool.json`), with `track-a/v0` units still reading only their own families' slices
+- [x] A slice pool from the Breakthrough Listen Open Data Archive (cut in CI) and bldata.berkeley.edu's HTTPS directories: 102 slices from 18 SETI targets (nearby stars, Boyajian's Star, the Andromeda Galaxy, the interstellar visitors 'Oumuamua and 3I/ATLAS, ...) and Voyager 1, on-target hits and blind windows at seeded random frequencies (`tools/slice_pool.json`), with `track-a/v0` units still reading only their own families' slices
 - [x] Collect submitted result cards automatically, retry any a run missed, and show replication status per slice dataset
 - [x] Train and save causal signal-token transformers in Python, with train-only tokenization and surrogate controls
 - [x] 49-frame slices from the 6-second product, rotary positions and offset training windows, scored on windows that start mid-scan ([issue #7](https://github.com/davidmdrpi/EIatHome/issues/7))
@@ -51,7 +51,7 @@ Checked items are done. Pick any open one, and say in an issue that you're worki
 - [x] A second Voyager 1 session (2016) in the Live Lab's data, with every slice's pointing on the sky (manifest version 2)
 - [x] The Observatory viewport: a sky map that slews to each signal's pointing and zooms toward the telescope beam while a computation runs, with an observatory mode for leaving the tab running
 - [x] Where the data comes from, at a glance: a map of the whole sky in the viewport with every place there's data from, a table of them, and a scale bar, with southern pointings corrected for the archive's sign errors
-- [ ] Re-cut Tau Ceti's slices from scans of the star: the two in the pool are of the empty reference position 0.5° north of it ([why](../web/data/slices/README.md#the-slice-pool))
+- [x] Tau Ceti's slices re-cut from scans of the star, instead of the empty reference position 0.5° north of it ([more](../web/data/slices/README.md#the-slice-pool))
 - [x] A review of the results computed in a browser, from the viewport and observatory mode: what each unit measured, which cards await submission, and which were accepted into the community results; cards that exist nowhere else are never dropped to make room
 - [x] A shared anchor for signal-LM runs: a pinned codebook and a deterministic starting checkpoint θ₀, so runs' task vectors line up ([issue #20](https://github.com/davidmdrpi/EIatHome/issues/20), milestone 1)
 - [x] A pinned anchor for the Live Lab's token transformer, and a merge work unit whose cards carry a DARE-TIES summary instead of weights (issue #20, milestone 4)

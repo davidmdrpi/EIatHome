@@ -808,13 +808,20 @@ def fine_resolution(entry, product=None):
 OFF_SOURCE = re.compile(r"(^|[^A-Z])OFF([^A-Z]|$)", re.IGNORECASE)
 
 
+def on_target(entry):
+    """Whether an archive entry is a scan of its target, not of empty sky beside it: an OFF scan,
+    or Parkes's reference position (PARKES_REFERENCE_NORTH)."""
+    name = str(entry.get("target", ""))
+    return not OFF_SOURCE.search(name) and not (entry.get("telescope") == "Parkes" and name.endswith("_R"))
+
+
 def choose_files(entries, target, seed, wanted=None):
     """Archive entries to read, in order: on-target fine-resolution products, nearest the target's
     frequency if it has one, then in a seeded random order, one per observing session first.
     wanted: how many (all usable ones, in that order, if None)."""
     freq = target.get("freq_mhz")
     usable = [e for e in entries if fine_resolution(e, target.get("product"))
-              and not OFF_SOURCE.search(str(e.get("target", "")))]
+              and on_target(e)]
     if freq is not None:
         window = float(target.get("freq_window_mhz", 2000))
         usable = [e for e in usable if e.get("center_freq") is None or abs(float(e["center_freq"]) - freq) <= window]
