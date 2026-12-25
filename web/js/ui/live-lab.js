@@ -9,7 +9,7 @@ import { C, FAMILIES, familyById, makeSnippet, normalise, shuffleFrames, T } fro
 import { forWorkers } from '../slices.js';
 import { centralWindow } from '../trackb-splits.js';
 import { $, element, fillTable, makeRow, state, store } from './common.js';
-import { dataSource, targetForFamily, viewports } from './observatory.js';
+import { dataSource, showUsing, targetForFamily, viewports } from './observatory.js';
 import { analyzeId, analyzeTokens, startTokenModel } from './track-b.js';
 import { engine, setRunning, startEngine } from './workers.js';
 
@@ -51,6 +51,7 @@ export function selectFamily(id, { fromMap = false, sample = null } = {}) {
   renderFamilies();
   // A sample's pointing gets a flight: out to its part of the sky, then into the beam.
   if (!fromMap) viewports.lab?.[sample ? 'fly' : 'select'](labTarget(id));
+  showUsing();
   if (!state.running) renderPreview();
   analyzeTokens();
 }

@@ -50,6 +50,8 @@ Checked items are done. Pick any open one, and say in an issue that you're worki
 - [x] A finer drift grid for the de-Doppler baseline, and `recovery/v1` in the Recovery tab: 94% of tones at SNR 7 instead of 74%, at the same false-alarm rate (issue #13, milestone 5)
 - [x] A second Voyager 1 session (2016) in the Live Lab's data, with every slice's pointing on the sky (manifest version 2)
 - [x] The Observatory viewport: a sky map that slews to each signal's pointing and zooms toward the telescope beam while a computation runs, with an observatory mode for leaving the tab running
+- [x] Where the data comes from, at a glance: a map of the whole sky in the viewport with every place there's data from, a table of them, and a scale bar, with southern pointings corrected for the archive's sign errors
+- [ ] Re-cut Tau Ceti's slices from scans of the star: the two in the pool are of the empty reference position 0.5° north of it ([why](../web/data/slices/README.md#the-slice-pool))
 - [x] A review of the results computed in a browser, from the viewport and observatory mode: what each unit measured, which cards await submission, and which were accepted into the community results; cards that exist nowhere else are never dropped to make room
 - [x] A shared anchor for signal-LM runs: a pinned codebook and a deterministic starting checkpoint θ₀, so runs' task vectors line up ([issue #20](https://github.com/davidmdrpi/EIatHome/issues/20), milestone 1)
 - [x] A pinned anchor for the Live Lab's token transformer, and a merge work unit whose cards carry a DARE-TIES summary instead of weights (issue #20, milestone 4)

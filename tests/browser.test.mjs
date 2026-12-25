@@ -742,6 +742,64 @@ test('the observatory viewport slews to a signal on the sky, and clicking a beac
   await page.close();
 });
 
+// The whole-sky map's places, as { id: { x, y, using } } in its CSS pixels.
+const wholeSky = (page) =>
+  page.$eval('#lab-viewport .locator-map', (c) => Object.fromEntries((c.dataset.places ?? '').split(';').filter(Boolean).map((p) => {
+    const [id, x, y, using] = p.split(' ');
+    return [id, { x: Number(x), y: Number(y), using: using === 'using' }];
+  })));
+
+test('the whole-sky map and the table under it show where the data comes from, and go there', async () => {
+  const { page, errors } = await openLab();
+  await waitForPublished(page);
+  const line = () => page.textContent('#lab-viewport .locator-text');
+  assert.equal(await line(), 'Drifting tone: made in this browser, so it has no place on the sky');
+  assert.ok(Object.values(await wholeSky(page)).every((p) => !p.using), 'nothing on the sky is lit for a synthetic signal');
+
+  // A family lights every place its data comes from, and no other.
+  await page.click('#families button[data-family="stars"]');
+  assert.equal(await line(), 'SETI targets: data from 15 of 22 places');
+  await page.waitForFunction(() => / using/.test(document.querySelector('#lab-viewport .locator-map').dataset.places));
+  for (const [id, p] of Object.entries(await wholeSky(page))) assert.equal(p.using, id.startsWith('stars@'), id);
+  assert.equal(await page.$$eval('#places-table tr.in-use', (trs) => trs.length), 15);
+
+  // Pointing at a place names it; clicking it goes there and selects its signal.
+  const box = await (await page.$('#lab-viewport .locator-map')).boundingBox();
+  const [, voyager] = Object.entries(await wholeSky(page)).find(([id]) => id.startsWith('voyager@17.1678'));
+  await page.mouse.move(box.x + voyager.x, box.y + voyager.y);
+  assert.match(await page.textContent('#lab-viewport .hud-tip'), /Voyager 1[\s\S]*Ophiuchus/);
+  const [id, proxima] = Object.entries(await wholeSky(page)).find(([id]) => id.startsWith('stars@14.4953'));
+  assert.match(id, /,-62\.679@/, 'Proxima Centauri where the catalogue has it');
+  await page.mouse.click(box.x + proxima.x, box.y + proxima.y);
+  await page.waitForFunction(() => /Proxima Centauri[\s\S]*In Centaurus/.test(document.querySelector('#lab-viewport .hud-target').textContent), null, { timeout: 10000 });
+  await page.waitForFunction(() => Math.abs(Number(document.querySelector('#lab-viewport canvas').dataset.center.split(',')[1]) + 62.6795) < 0.01, null, { timeout: 15000 });
+
+  // So does its row in the table, which says what's there.
+  await page.click('#places-summary');
+  await page.click('#places-table button:text-is("Empty sky, 1.0° east of Voyager 1")');
+  assert.equal(await page.getAttribute('#families button[data-family="offsource"]', 'aria-checked'), 'true');
+  assert.equal(await line(), 'Off-source: data from 3 of 22 places');
+  await page.waitForFunction(() => Math.abs(Number(document.querySelector('#lab-viewport canvas').dataset.center.split(',')[0]) - 259.1926) < 0.01, null, { timeout: 15000 });
+
+  // The zoom buttons: into the beam, where the view is too small for its outline to show.
+  assert.equal(await page.getAttribute('#lab-viewport .locator-map', 'data-view'), 'outline');
+  for (let i = 0; i < 7; i++) await page.click('#lab-viewport button[aria-label="Zoom in"]');
+  await page.waitForFunction(() => Number(document.querySelector('#lab-viewport canvas').dataset.fov) < 1.5, null, { timeout: 10000 });
+  assert.equal(await page.getAttribute('#lab-viewport .locator-map', 'data-view'), 'ring');
+  assert.match(await page.textContent('#lab-viewport .hud-scale'), /full Moon/);
+
+  // Recovery's map lights the one place its windows come from.
+  assert.equal(await page.textContent('#rc-viewport .locator-text'), 'Every recovery unit searches this one place: empty sky, 1.0° south of Voyager 1');
+
+  // On a phone the whole-sky map sits below the main one, not over it.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [map, whole] = await page.evaluate(() => ['canvas.sky', '.locator-map'].map((s) => document.querySelector(`#lab-viewport ${s}`).getBoundingClientRect().toJSON()));
+  assert.ok(whole.top >= map.bottom && whole.width > 150, JSON.stringify([map, whole]));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing wider than the phone');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 // Math.random returns these values next, then goes on as usual: it decides the random sky
 // sample's draw (pickSample: signal or control, which control family, which slice).
 const drawNext = (page, values) =>
@@ -805,7 +863,7 @@ test('one click on the random sky sample picks a real slice, flies to where it c
   await page.waitForFunction((t) => document.querySelector('#lab-viewport canvas').dataset.job === t, target, { timeout: 10000 });
   const card = await page.textContent('#lab-viewport .hud-sample');
   const window = slice.source.window_type
-    ? `Window at ${slice.source.window_type.slice('window at '.length)}`
+    ? slice.source.window_type[0].toUpperCase() + slice.source.window_type.slice(1)
     : { voyager: 'On-target hit', stars: 'On-target hit', offsource: 'Off-source', 'blind-window': 'Random blind window' }[slice.family];
   assert.ok(card.startsWith(window), card);
   assert.ok(card.includes(telescope), card);

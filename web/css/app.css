@@ -821,6 +821,73 @@ textarea {
   max-width: 34em;
 }
 
+/* The text over the map gets a soft dark backing: stars and markers show through otherwise. */
+.viewport .hud-target,
+.viewport .hud-readout:has(> :not([hidden])) {
+  border-radius: 6px;
+  background: rgba(2, 4, 10, 0.6);
+  box-shadow: 0 0 8px 6px rgba(2, 4, 10, 0.6);
+}
+
+/* The scale bar: a length on the sky, and something that looks as long. */
+.viewport .hud-scale {
+  margin-left: auto;
+  text-align: center;
+}
+
+.viewport .hud-scale i {
+  display: block;
+  height: 5px;
+  margin: 0 auto 3px;
+  border: 1px solid var(--sky-dim);
+  border-top: 0;
+}
+
+/* The whole-sky map (js/skylocator.js), under the view's readout. */
+.viewport {
+  --locator: 236px;
+}
+
+.viewport.observatory {
+  --locator: 340px;
+}
+
+.viewport .locator {
+  position: absolute;
+  top: 34px;
+  right: 12px;
+  width: var(--locator);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.78rem;
+  line-height: 1.3;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.viewport .locator-map {
+  width: 100%;
+  aspect-ratio: 2;
+  pointer-events: auto;
+}
+
+.viewport.observatory .hud-stats {
+  margin-top: calc(var(--locator) / 2 + 48px);
+}
+
+/* A target's name beside the pointer, over either map. */
+.viewport .hud-tip {
+  display: flex;
+  flex-direction: column;
+  max-width: 260px;
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 6px;
+  background: rgba(6, 11, 24, 0.94);
+}
+
 .viewport:not(.observatory) .hud-stats {
   display: none;
 }
@@ -847,6 +914,33 @@ textarea {
   font-size: 1.15rem;
 }
 
+/* Too narrow for the view's readout beside the target's card: the whole-sky map takes its place. */
+@media (min-width: 561px) and (max-width: 900px) {
+  .viewport .hud-view {
+    display: none;
+  }
+
+  .viewport .locator {
+    top: 10px;
+  }
+
+  .viewport .hud-target {
+    max-width: calc(100% - var(--locator) - 24px);
+  }
+
+  .viewport .hud-corner {
+    max-width: var(--locator);
+  }
+
+  .viewport.observatory {
+    --locator: 236px;
+  }
+
+  .viewport.observatory .hud-stats {
+    margin-top: calc(var(--locator) / 2 + 24px);
+  }
+}
+
 @media (max-width: 560px) {
   .viewport canvas.sky {
     height: 300px;
@@ -857,8 +951,45 @@ textarea {
   }
 
   .viewport .hud-view,
-  .viewport .hud-legend {
+  .viewport .hud-legend,
+  .viewport .hud-scale {
     display: none;
+  }
+
+  /* No room over the map: the whole-sky map goes in a strip below it, its line beside it. */
+  .viewport,
+  .viewport.observatory {
+    --locator: 208px;
+    padding-bottom: 120px;
+  }
+
+  .viewport .hud-bottom {
+    bottom: 128px;
+  }
+
+  .viewport .locator {
+    top: auto;
+    bottom: 8px;
+    left: 12px;
+    width: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+  }
+
+  .viewport .locator-map {
+    width: var(--locator);
+    flex: none;
+  }
+
+  .viewport.observatory canvas.sky {
+    height: calc(100vh - 120px);
+    height: calc(100dvh - 120px);
+  }
+
+  .viewport.observatory .hud-stats {
+    margin-top: 0;
   }
 
   .viewport .hud-target,
@@ -866,11 +997,9 @@ textarea {
     max-width: 100%;
   }
 
-  /* The readout sits over the map on a phone: give it a backing to stay legible. */
-  .viewport .hud-readout:has(> :not([hidden])) {
-    padding: 4px 6px;
-    border-radius: 6px;
-    background: rgba(2, 4, 10, 0.62);
+  /* The sample's card would cover a phone's map: Section 1, just below, shows it too. */
+  .viewport:not(.observatory) .hud-sample {
+    display: none;
   }
 
   .viewport .hud-corner {
@@ -878,6 +1007,46 @@ textarea {
     margin-left: 0;
     text-align: left;
   }
+}
+
+/* Where the real data comes from: a table under the sky map, closed at first. */
+.places {
+  padding-block: 10px;
+}
+
+.places summary {
+  cursor: pointer;
+  font-size: 0.92rem;
+}
+
+.places th,
+.places td {
+  text-align: left;
+}
+
+.places button.place {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.places td:nth-child(3) {
+  white-space: normal;
+  min-width: 12em;
+}
+
+.places th:nth-child(7),
+.places td:nth-child(7) {
+  text-align: right;
+}
+
+.places tr.in-use td {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 /* The review of results computed in this browser: a modal dialog, so it sits above the
