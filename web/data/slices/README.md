@@ -69,7 +69,13 @@ adds two families to Voyager's:
     card says "window at blc1's frequency" (`source.window_type`), not "on-target hit", because no
     detection chose it, and in the first 16 steps of a scan blc1 needn't stand out. blc1 was later
     shown to be interference (Sheikh et al. 2021).
-  - The other targets are nearby stars: Tau Ceti (Parkes), and Barnard's Star (GJ 699), Lalande
+  - **Tau Ceti**'s two scans aren't of the star. Parkes alternates a target with an empty
+    reference position 0.5° north of it, and marks which with `_S` or `_R` at the end of the
+    source name; both of these are `HIP8102_R`. The star was well outside the beam (6′ wide), so
+    the slices are named "Tau Ceti (0.5° north)" and the hits' cards say they're at a reference
+    position. Those hits can't be put down to the star, which makes them controls, although
+    their family is still `stars`.
+  - The other targets are nearby stars: Barnard's Star (GJ 699), Lalande
     21185, Wolf 359, Ross 128 and 61 Cygni (Green Bank), at most 8 targets from the archive in
     all. Each target lists the archive queries to try in order (its name, its HIP number, then a
     cone of 0.1° around its position), going on to the next while it still wants files.
@@ -105,7 +111,7 @@ targets and Voyager 1:
 |---|---|---|---|---|---|
 | Voyager 1 | Green Bank | 2016-09-19; 2020-07-16 (3 scans) | (its own family) | 8 | |
 | Proxima Centauri | Parkes | 2019-04-29 (2 scans) | 0 | 4 | 2 windows at blc1's frequency |
-| Tau Ceti | Parkes | 2017-09-14; 2017-09-29 | 5 | 4 | |
+| Tau Ceti (0.5° north) | Parkes | 2017-09-14; 2017-09-29 | 5 | 4 | the reference position, not the star |
 | Barnard's Star | Green Bank | 2016-10-28 (2 scans) | 0 | 4 | |
 | Lalande 21185 | Green Bank | 2016-06-03; 2016-09-29 | 1 | 4 | |
 | Wolf 359 | Green Bank | 2016-05-24; 2016-10-10 | 3 | 4 | |
@@ -224,7 +230,11 @@ work unit, so they don't change it.
   measured drift; off-source slices have `window_of`, the Voyager slice whose position they
   follow, and their SNR is the strongest de-Doppler peak in the window.
 - `source.sky` (version 2) says where the telescope pointed, for the Live Lab's sky map:
-  - `ra_hours`, `dec_deg`: the pointing in the file header (J2000);
+  - `ra_hours`, `dec_deg`: the pointing in the file header (J2000). Some of the archive's files
+    and records store a southern declination with a sign error (−62° 40′ 46″ becomes
+    −61° 59′ 54″ or −61° 19′ 14″), so each southern target in `tools/slice_pool.json` carries its
+    catalogue `position`; the tool undoes the error when that brings the pointing to within
+    0.02° of it, and keeps what the header said in `header_dec_deg`;
   - `epoch`: the scan's start (UTC);
   - `constellation`: from the IAU boundaries in `web/data/sky/sky.json`;
   - `distance_label`: Voyager 1's distance from the Sun on that date (it recedes about 3.6 AU

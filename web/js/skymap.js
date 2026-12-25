@@ -6,7 +6,11 @@
 // the real field), constellation lines and names, and the IAU boundaries. The Milky Way is a band
 // along the galactic plane. The projection is stereographic, which keeps stars round at any zoom.
 //
-// The math at the top has no DOM dependencies, so tests run it in Node. SkyMap below draws.
+// A small map of the whole sky (js/skylocator.js) shows where the view is, and every place there
+// is data from. The math at the top has no DOM dependencies, so tests run it in Node. SkyMap
+// below draws.
+
+import { scaleBar, SkyLocator } from './skylocator.js';
 
 const DEG = Math.PI / 180;
 
@@ -368,6 +372,7 @@ export class SkyMap {
     this.flown = null; // the target the view last flew to (fly), until another is selected
     this.fovGoal = null; // where the zoom is easing to
     this.job = null; // the computation being shown
+    this.using = new Set(); // ids of the targets whose data is in use (setUsing)
     this.sky = null;
     this.visible = true;
     this.frame = null;
@@ -406,7 +411,14 @@ export class SkyMap {
       bar: el('i'),
       legend: el('div', 'hud-legend'),
       stats: el('div', 'hud-stats dim'),
+      using: el('span', 'locator-text'),
+      scale: el('div', 'hud-scale dim'),
+      scaleBar: el('i'),
+      scaleText: el('span'),
+      tip: el('div', 'hud hud-tip'),
     };
+    this.hud.tip.hidden = true;
+    this.hud.scale.append(this.hud.scaleBar, this.hud.scaleText);
     this.hud.sample.hidden = true;
     this.hud.thumb.setAttribute('role', 'img');
     this.hud.sample.append(this.hud.thumb, this.hud.sampleLines);
@@ -420,6 +432,13 @@ export class SkyMap {
     this.hud.legend.hidden = true;
 
     const controls = el('div', 'hud-controls');
+    const zoom = (label, name, factor) => {
+      const b = el('button', 'ghost zoom', label);
+      b.type = 'button';
+      b.setAttribute('aria-label', name);
+      b.onclick = () => this.zoomBy(factor);
+      return b;
+    };
     const wide = el('button', 'ghost', 'Wide view');
     wide.type = 'button';
     wide.onclick = () => {
@@ -444,7 +463,7 @@ export class SkyMap {
     review.hidden = true;
     review.onclick = () => this.options.onReview?.();
     this.reviewButton = review;
-    controls.append(review, wide, observatory, auto);
+    controls.append(review, zoom('−', 'Zoom out', 1.6), zoom('+', 'Zoom in', 1 / 1.6), wide, observatory, auto);
 
     // The HUD's corners flow in two bars, so they wrap rather than overlap on narrow screens:
     // the target and the view along the top, the readout and the controls along the bottom.
@@ -455,13 +474,27 @@ export class SkyMap {
     const bottom = el('div', 'hud hud-bar hud-bottom');
     const readout = el('div', 'hud-readout');
     readout.append(this.hud.legend, this.hud.telemetry);
-    bottom.append(readout, controls);
-    root.append(canvas, top, this.hud.status, bottom);
+    bottom.append(readout, this.hud.scale, controls);
+    // The whole-sky map: under the view's readout, or in a strip below the canvas on a phone.
+    const locator = el('div', 'locator');
+    const whole = el('canvas', 'locator-map');
+    whole.setAttribute('role', 'img');
+    locator.append(whole, this.hud.using);
+    root.append(canvas, top, this.hud.status, bottom, locator, this.hud.tip);
+    this.hudBoxes = [target, corner, readout, this.hud.scale, controls, locator]; // map labels keep clear of these
+    this.locator = new SkyLocator(whole, {
+      pickable: () => this.targets.filter((t) => t.kind === 'signal' || t.kind === 'off' || this.using.has(t.id)),
+      using: this.using,
+      onPick: (t) => this.choose(t),
+      onPoint: (v) => this.goTo({ v }, WIDE_FOV),
+      tip: (t, x, y, on) => this.tip(t, x, y, on),
+    });
     container.append(root);
     this.root = root;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.bindInput();
+    canvas.addEventListener('pointerleave', () => this.tip(null));
     new ResizeObserver(() => this.resize()).observe(canvas);
     if (typeof IntersectionObserver === 'function') {
       new IntersectionObserver(([entry]) => {
@@ -520,11 +553,7 @@ export class SkyMap {
     c.addEventListener('pointercancel', () => (drag = null));
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.motion = null;
-      this.flown = null;
-      this.fovGoal = null;
-      this.fov = Math.max(MIN_FOV, Math.min(120, this.fov * Math.exp(e.deltaY * 0.0015)));
-      this.request();
+      this.zoomBy(Math.exp(e.deltaY * 0.0015));
     }, { passive: false });
     c.addEventListener('keydown', (e) => {
       const step = this.fov / 10;
@@ -542,6 +571,14 @@ export class SkyMap {
       this.fovGoal = null;
       this.request();
     });
+  }
+
+  zoomBy(factor) {
+    this.motion = null;
+    this.flown = null;
+    this.fovGoal = null;
+    this.fov = Math.max(MIN_FOV, Math.min(120, this.fov * factor));
+    this.request();
   }
 
   cam() {
@@ -562,13 +599,32 @@ export class SkyMap {
   }
 
   hover(x, y) {
-    this.canvas.style.cursor = this.pick(x, y) ? 'pointer' : 'grab';
+    const t = this.pick(x, y);
+    this.canvas.style.cursor = t ? 'pointer' : 'grab';
+    this.tip(t, x, y, this.canvas);
+  }
+
+  // A target's name and place beside the pointer, over either map; null hides it.
+  tip(t, x = 0, y = 0, on = this.canvas) {
+    const { tip } = this.hud;
+    tip.hidden = !t;
+    if (!t) return;
+    tip.replaceChildren(el('b', null, t.label), el('span', 'dim', [t.constellation, t.distance_label].filter(Boolean).join(' · ')));
+    const [a, b] = [on.getBoundingClientRect(), this.root.getBoundingClientRect()];
+    const [left, top] = [a.left - b.left + x, a.top - b.top + y];
+    // Beside the pointer, on whichever side has room.
+    tip.style.left = `${Math.max(4, left + 14 + tip.offsetWidth > b.width ? left - 14 - tip.offsetWidth : left + 14)}px`;
+    tip.style.top = `${Math.max(4, Math.min(b.height - tip.offsetHeight - 4, top + 10))}px`;
   }
 
   click(x, y) {
     const t = this.pick(x, y);
-    if (!t) return;
-    this.select(t.id);
+    if (t) this.choose(t);
+  }
+
+  // The visitor picked this target, on either map.
+  choose(t, fov) {
+    this.select(t.id, fov);
     this.options.onSelect?.(t);
   }
 
@@ -614,6 +670,16 @@ export class SkyMap {
 
   target(id) {
     return this.targets.find((t) => t.id === id) ?? null;
+  }
+
+  // The targets whose data the page is working with, lit on the whole-sky map, and a line
+  // saying so.
+  setUsing(ids, text) {
+    this.using.clear();
+    for (const id of ids) this.using.add(id);
+    this.hud.using.textContent = text;
+    this.locator.canvas.setAttribute('aria-label', `Map of the whole sky. ${text}.`);
+    this.request();
   }
 
   // Selects a target, shows it in the HUD and slews to it.
@@ -662,7 +728,7 @@ export class SkyMap {
 
   describe(t) {
     this.hud.title.textContent = t.label;
-    const where = [t.constellation, `RA ${formatRA(t.ra_hours)}`, `Dec ${formatDec(t.dec_deg)}`].filter(Boolean).join(' · ');
+    const where = [t.constellation && `In ${t.constellation}`, `RA ${formatRA(t.ra_hours)}`, `Dec ${formatDec(t.dec_deg)}`].filter(Boolean).join(' · ');
     this.hud.place.textContent = where;
     const date = t.epoch && t.epoch !== 'J2000' ? t.epoch.slice(0, 10) : t.epoch;
     this.hud.detail.textContent = [t.distance_label, t.telescope, date, t.note].filter(Boolean).join(' · ');
@@ -823,20 +889,40 @@ export class SkyMap {
     ctx.fillStyle = STYLE.bg;
     ctx.fillRect(0, 0, w, h);
     if (this.sky) {
+      const p = this.selected && cam.project(this.selected.v);
+      this.reticleText = p && [p[0] - 80, p[1] - 50, p[0] + 80, p[1] - 30]; // roughly, for underHud
       this.drawMilkyWay(ctx, cam);
       this.drawGrid(ctx, cam);
-      this.drawConstellations(ctx, cam);
-      this.drawStars(ctx, cam);
+      this.drawConstellations(ctx, cam, now);
+      this.drawStars(ctx, cam, now);
       this.drawHorizon(ctx, cam);
       this.drawJob(ctx, cam, now);
       this.drawTargets(ctx, cam, now);
+      this.locator.host.selected = this.selected;
+      this.locator.draw(this.sky, cam);
     }
+    const bar = scaleBar(cam.pxPerDeg);
+    this.hud.scaleBar.style.width = `${bar.px.toFixed(1)}px`;
+    const scale = `${bar.angle}: ${bar.like}`;
+    if (this.hud.scaleText.textContent !== scale) this.hud.scaleText.textContent = scale;
     const [ra, dec] = radec(this.center);
     const here = this.sky ? constellationAt(ra, dec, this.sky.raw.boundaries) : null;
     this.hud.view.textContent = `FOV ${formatFov(this.fov)} · ${formatRA(ra / 15)} ${formatDec(dec)}${here ? ` · ${here}` : ''}`;
     this.canvas.dataset.center = `${ra.toFixed(4)},${dec.toFixed(4)}`;
     this.canvas.dataset.fov = this.fov.toFixed(3);
     if (this.animating(now)) this.request();
+  }
+
+  // Whether text at x, y (its left end and baseline) would run under the HUD or the reticle's
+  // label. The HUD's boxes are measured at most four times a second: they move only when their
+  // text changes.
+  underHud(x, y, width, now) {
+    if (!this.boxes || now - this.boxes.at > 250) {
+      const c = this.canvas.getBoundingClientRect();
+      this.boxes = { at: now, list: this.hudBoxes.map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => [r.left - c.left - 4, r.top - c.top - 2, r.right - c.left + 4, r.bottom - c.top + 2]) };
+    }
+    const boxes = this.reticleText ? [...this.boxes.list, this.reticleText] : this.boxes.list;
+    return boxes.some(([x0, y0, x1, y1]) => x < x1 && x + width > x0 && y - 10 < y1 && y + 3 > y0);
   }
 
   // A polyline of unit vectors, broken where it leaves the drawable part of the sphere.
@@ -901,7 +987,7 @@ export class SkyMap {
     ctx.stroke();
   }
 
-  drawConstellations(ctx, cam) {
+  drawConstellations(ctx, cam, now) {
     const alpha = Math.max(0, Math.min(1, (cam.fov - 3) / 12));
     if (!alpha) return;
     ctx.globalAlpha = alpha;
@@ -917,13 +1003,16 @@ export class SkyMap {
       for (const c of this.sky.labels) {
         if (cam.fov < 40 && c.rank > 2) continue;
         const p = cam.project(c.v);
-        if (p && p[0] > 0 && p[0] < cam.width && p[1] > 0 && p[1] < cam.height) ctx.fillText(c.name.toUpperCase(), p[0], p[1]);
+        if (!p || p[0] <= 0 || p[0] >= cam.width || p[1] <= 0 || p[1] >= cam.height) continue;
+        const name = c.name.toUpperCase();
+        const half = ctx.measureText(name).width / 2;
+        if (!this.underHud(p[0] - half, p[1], 2 * half, now)) ctx.fillText(name, p[0], p[1]);
       }
     }
     ctx.globalAlpha = 1;
   }
 
-  drawStars(ctx, cam) {
+  drawStars(ctx, cam, now) {
     const { vecs, mags, bins, sprites, count } = this.sky;
     // Fainter stars appear as the view narrows, as through a telescope.
     const limit = Math.min(11.5, 4.9 + 3.2 * Math.log10(Math.max(1, WIDE_FOV / cam.fov)));
@@ -952,7 +1041,8 @@ export class SkyMap {
       ctx.textAlign = 'left';
       for (const s of this.sky.names) {
         const p = cam.project(s.v);
-        if (p && p[0] > 0 && p[0] < cam.width - 40 && p[1] > 10 && p[1] < cam.height) ctx.fillText(s.name, p[0] + 7, p[1] - 5);
+        if (!p || p[0] <= 0 || p[0] >= cam.width - 40 || p[1] <= 10 || p[1] >= cam.height) continue;
+        if (!this.underHud(p[0] + 7, p[1] - 5, ctx.measureText(s.name).width, now)) ctx.fillText(s.name, p[0] + 7, p[1] - 5);
       }
     }
   }
@@ -976,7 +1066,11 @@ export class SkyMap {
     ctx.font = '11px system-ui, -apple-system, "Segoe UI", sans-serif';
     ctx.textAlign = 'left';
     const shown = [];
-    const placed = []; // label boxes drawn so far: a label that would overlap one is left out
+    // Label boxes drawn so far: a label that would overlap one is left out. The selected target's
+    // is the reticle's (drawReticle), so nothing at the same place is named again.
+    const placed = [];
+    const chosen = this.selected && cam.project(this.selected.v);
+    if (chosen) placed.push([chosen[0] - 30, chosen[1] - 30, 60, 60]);
     const rank = (t) => (t === this.selected ? 0 : { signal: 1, off: 2, local: 3 }[t.kind] ?? 4);
     for (const t of [...this.targets].sort((a, b) => rank(a) - rank(b))) {
       const p = cam.project(t.v);
@@ -1011,9 +1105,11 @@ export class SkyMap {
         ctx.arc(p[0], p[1], 1.8, 0, 2 * Math.PI);
         ctx.fill();
       }
+      if (chosen && Math.hypot(p[0] - chosen[0], p[1] - chosen[1]) < 12) continue;
       const text = t.short ?? t.label;
       const box = [p[0] + 10, p[1] - 8, ctx.measureText(text).width, 14];
       if (placed.some((o) => box[0] < o[0] + o[2] && o[0] < box[0] + box[2] && box[1] < o[1] + o[3] && o[1] < box[1] + box[3])) continue;
+      if (this.underHud(box[0], p[1] + 4, box[2], now)) continue;
       placed.push(box);
       ctx.fillText(text, p[0] + 10, p[1] + 4);
     }

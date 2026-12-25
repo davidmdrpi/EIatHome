@@ -2,13 +2,14 @@
 // slices, and which pointing each computation shows. The map itself is js/skymap.js.
 
 import { tally } from '../contributions.js';
+import { bandText, places, placesSummary, usingText } from '../places.js';
 import { RECOVERY_DATA } from '../recovery.js';
 import { pointingId } from '../sample.js';
 import { familyById } from '../signals.js';
 import { constellationAt, GREEN_BANK, horizonToEquatorial, loadSky, siderealHours, SkyMap } from '../skymap.js';
 import { groups, mjdDate, SCAN_GAP_DAYS, sessions } from '../splits.js';
-import { specSlices } from '../workunits.js';
-import { $, plural, randomUnit, state } from './common.js';
+import { SPEC_FAMILIES, specSlices } from '../workunits.js';
+import { $, element, makeRow, plural, randomUnit, state } from './common.js';
 import { familyAvailable, selectFamily } from './live-lab.js';
 import { rc, runRecovery, setRecoveryRunning } from './recovery-tab.js';
 import { contributions, keptCards, offerReview, openReview, refreshContributions } from './review.js';
@@ -36,7 +37,7 @@ const skyFields = ({ ra_hours, dec_deg, constellation, distance_label, epoch, te
 
 // Where the telescope pointed for the loaded slices (manifest version 2): one target per
 // family, position and date (pointingId in sample.js). Off-source scans and blind windows are
-// drawn dashed: nothing detected chose them.
+// drawn dashed: nothing detected chose them. So are hits from a patch of empty sky.
 const POINTING_KINDS = { offsource: 'off', 'blind-window': 'off' };
 
 function pointings() {
@@ -47,7 +48,7 @@ function pointings() {
     const sky = s.source.sky;
     const freq = Number(s.source.centre_freq_mhz);
     if (!seen.has(id)) {
-      seen.set(id, { id, family: s.family, kind: POINTING_KINDS[s.family] ?? 'signal', date: String(sky.epoch ?? '').slice(0, 10), name: sky.target ?? null, ...skyFields(sky), freq_mhz: Number.isFinite(freq) ? freq : undefined });
+      seen.set(id, { id, family: s.family, kind: POINTING_KINDS[s.family] ?? (/^Empty sky/.test(sky.distance_label) ? 'off' : 'signal'), date: String(sky.epoch ?? '').slice(0, 10), name: sky.target ?? null, ...skyFields(sky), freq_mhz: Number.isFinite(freq) ? freq : undefined });
     }
   }
   const list = [...seen.values()];
@@ -95,6 +96,61 @@ export function refreshTargets() {
   const all = pointings();
   viewports.lab?.setTargets([...all, localTarget(), ...references]);
   viewports.recovery?.setTargets([...all.filter((t) => !near(t, RECOVERY_DATA.sky)), recoveryTarget(), ...references]);
+  const windows = RECOVERY_DATA.sky.distance_label;
+  viewports.recovery?.setUsing(['recovery'], `Every recovery unit searches this one place: ${windows[0].toLowerCase()}${windows.slice(1)}`);
+  searched = places(state.slices);
+  renderPlaces();
+  showUsing();
+}
+
+// ---------- which places the data comes from ----------
+
+let searched = []; // the places of the loaded slices (places.js)
+
+// The families the page is working with: a running unit's own, else the selected signal.
+function familiesInUse() {
+  if (state.running === 'unit') return SPEC_FAMILIES.filter((id) => familyById[id].real);
+  return [state.running === 'merge' ? 'rosetta' : state.family];
+}
+
+// Lights the places the data in use comes from, on the whole-sky map and in the table under it.
+export function showUsing() {
+  const families = familiesInUse();
+  const lit = pointings().filter((t) => families.includes(t.family)).map((t) => t.id);
+  const references = (skyData?.references ?? []).filter((r) => families.includes(r.family)).map((r) => r.id);
+  viewports.lab?.setUsing([...lit, ...references], usingText(families, searched));
+  [...$('places-table').tBodies[0].rows].forEach((tr, i) => {
+    const inUse = searched[i].pointings.some((t) => families.includes(t.family));
+    tr.classList.toggle('in-use', inUse);
+    tr.cells[tr.cells.length - 1].textContent = inUse ? 'Yes' : '';
+  });
+}
+
+function renderPlaces() {
+  $('places').hidden = !searched.length;
+  $('places-summary').textContent = placesSummary(searched);
+  $('places-table').tBodies[0].replaceChildren(
+    ...searched.map((p) => {
+      const tr = makeRow(['', p.constellation, p.what, p.telescopes.join(', '), p.dates.join(', '), bandText(p.mhz), p.samples, '']);
+      const go = element('button', p.name, 'place');
+      go.type = 'button';
+      go.title = `Show ${p.name} on the map`;
+      go.onclick = () => showPlace(p);
+      tr.cells[0].append(go);
+      return tr;
+    }),
+  );
+}
+
+// Goes to a place from the table: its pointing of the selected signal if it has one, else of a
+// detection rather than a control, else the latest.
+function showPlace(p) {
+  const rank = (t) => (t.family === state.family ? 0 : POINTING_KINDS[t.family] ? 2 : 1);
+  const [best] = [...p.pointings].sort((a, b) => rank(a) - rank(b) || b.date.localeCompare(a.date));
+  const t = viewports.lab?.target(best.id);
+  if (!t) return;
+  viewports.lab.choose(t, 35);
+  viewports.lab.canvas.scrollIntoView({ block: 'nearest' });
 }
 
 // What a real family's loaded slices span, for the map's "Data from" line: every observing
@@ -105,6 +161,8 @@ export function dataSource(id) {
   const byDate = sessions(dated).map((g) => mjdDate(Math.min(...g.map((s) => s.startMjd))));
   if (byDate.length < 2) return null;
   const scans = groups(dated, SCAN_GAP_DAYS).length;
+  // More dates than fit over the map: the table under it lists them all, place by place.
+  if (byDate.length > 3) return `Data from ${familyById[id].label}: ${scans} scans in ${byDate.length} observing sessions, ${byDate[0].slice(0, 4)} to ${byDate.at(-1).slice(0, 4)}`;
   return `Data from ${familyById[id].label} · ${byDate.slice(0, -1).join(', ')} and ${byDate.at(-1)}: ${scans} scans in ${byDate.length} observing sessions`;
 }
 

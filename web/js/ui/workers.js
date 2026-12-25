@@ -10,7 +10,7 @@ import { SPEC } from '../workunits.js';
 import { $, BACKEND_NAMES, state } from './common.js';
 import { continueSample, labStatus, renderLab, renderProbe } from './live-lab.js';
 import { mergeStatus, onMergeProgress, onMergeResult } from './merge-units.js';
-import { viewports } from './observatory.js';
+import { showUsing, viewports } from './observatory.js';
 import { onTrackB, renderTokenModel, STREAM_NAMES } from './track-b.js';
 import { onWorkUnitResult, unitStatus } from './work-units.js';
 
@@ -136,4 +136,5 @@ export function setRunning(mode) {
   $('tb-lm-stop').disabled = mode !== 'tokens';
   $('backend').disabled = busy;
   $('sample').disabled = busy || !state.slices.length;
+  showUsing();
 }

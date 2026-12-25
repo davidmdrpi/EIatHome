@@ -43,6 +43,8 @@ browsers don't run module workers from `file://` URLs.
 | `js/lifecycle.js` | The Contributions tab's stages and criteria, with no DOM: each browser card (computed, submitted, validated, replicated or recomputed, counted) against the community results, each checkpoint-pilot contribution (submitted, validated, replicated, merged) and each merge from `data/pilot_status.json`, and what would help next |
 | `js/format.js` | Formatting shared by the panels: numbers that never read `-0.00`, and a family's possessive (`SETI targets’`, `Voyager 1’s`) |
 | `js/skymap.js` | The Observatory viewport: a sky map on a canvas (stereographic projection, so stars stay round at any zoom). Slews along great circles to each signal's pointing, zooms from 60° to the 2° around the telescope beam with a computation's progress (a random sample instead gets a flight: out to a 35° view of its part of the sky with the constellations showing, then into the beam, which stays framed while the tracks run; the reticle names the target and frequency, "Tau Ceti · 3.29 GHz"), and draws its live effects: wavefronts for Track A and B, and the 1,024-window grid for recovery units. Observatory mode fills the window and can keep running work units. A running job stays on the target whose data it uses, and the HUD names that data. The coordinate math has no DOM dependencies, so tests run it in Node |
+| `js/skylocator.js` | The viewport's map of the whole sky (Hammer's equal-area projection): every place there's data from, those the selected signal uses lit, and the main map's view shaded, or ringed once it's too small to see. Also the main map's scale bar. The projection has no DOM dependencies |
+| `js/places.js` | The places themselves, from the slices' pointings: what each is, when and how it was observed, and how much sky the telescope beams took in altogether. `js/ui/observatory.js` draws them as the table under the Live Lab's map |
 | `data/sky/` | The sky it draws (`tools/build_sky.py`): the 1,500 brightest Hipparcos stars with B−V colours, every Hipparcos star near the observed targets, constellation lines, names and IAU boundaries, and reference targets (among them the Wow! signal's two possible fields), from d3-celestial (BSD-3-Clause, notice in `LICENSE.d3-celestial.txt`) |
 | `js/recovery.js`, `js/recovery.worker.js` | The `recovery/v1` work unit (`tracks/recovery`, issue #13), and v0 for checking its cards: injects synthetic signals into the real off-source windows in `data/recovery/`, deals them blind to the de-Doppler and energy detectors, and counts what each finds at thresholds pinned in the spec. Also checks recovery cards and adds units up |
 | `js/rng.js` | Seeded random numbers, so everything is reproducible |
@@ -80,6 +82,9 @@ manifest and Track A's callout, which says "held out in the test split" only whe
 `tests/skymap.test.mjs` checks the viewport's math and data: coordinates, galactic conversion,
 the projection and its inverse, slews and flights, the reticle's label, sidereal time, constellations from the IAU boundaries,
 and that the manifest records where every slice pointed.
+`tests/skylocator.test.mjs` checks the whole-sky map's projection and scale bar, and the places
+the slices come from; `tests/sample.test.mjs` that every southern pointing is where the target's
+catalogue position puts it.
 `tests/recovery.test.mjs` checks the recovery unit: the spec pins the published windows and
 thresholds, every class is injected at its strength inside the window, the dealer's key
 rebuilds every window, the de-Doppler search equals a brute-force search, units reproduce,
