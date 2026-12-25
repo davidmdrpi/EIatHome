@@ -64,8 +64,7 @@ test('the places: every located slice in one of them, named, with where and when
   const voyager = by['Voyager 1'];
   assert.deepEqual([voyager.dates, voyager.what, voyager.beams.length], [['2016-09-19', '2020-07-16'], '≈150 AU from the Sun', 2], 'one place that moved, at its latest distance');
   assert.ok(by['Empty sky, 1.0° north of Voyager 1'], 'the off-source positions are places of their own');
-  assert.equal(by['Tau Ceti (0.5° north)'].what, 'Empty sky, 0.5° north of Tau Ceti');
-  assert.equal(by['Tau Ceti'], undefined, 'no scan of the star itself');
+  assert.deepEqual([by['Tau Ceti'].what, by['Tau Ceti'].samples], ['11.9 light-years', 5]);
   assert.equal(bandText(by['61 Cygni'].mhz), '1.14–2.28 GHz');
   assert.equal(bandText(by['Proxima Centauri'].mhz), '0.98 GHz');
 });

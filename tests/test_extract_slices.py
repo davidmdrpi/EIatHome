@@ -669,6 +669,13 @@ class PoolTests(unittest.TestCase):
         self.assertEqual([e["url"] for e in x.choose_files(entries, target, 7)], ["http://h/1.0000.h5", "http://h/2.0000.h5", "http://h/0.0000.h5"],
                          "then the rest, from sessions already used")
 
+    def test_scans_of_empty_sky_are_never_chosen(self):
+        names = [("HIP8102_S", "Parkes"), ("HIP8102_R", "Parkes"), ("HIP8102_OFF", "GBT"), ("KEPLER_R", "GBT")]
+        entries = [{"url": f"http://h/{target}.0000.h5", "file_type": "HDF5", "mjd": 58010 + n, "target": target, "telescope": telescope}
+                   for n, (target, telescope) in enumerate(names)]
+        chosen = x.choose_files(entries, {"key": "t"}, 7)
+        self.assertEqual({e["target"] for e in chosen}, {"HIP8102_S", "KEPLER_R"}, "_R marks a reference position only at Parkes")
+
 
 class FormatTests(unittest.TestCase):
     def setUp(self):

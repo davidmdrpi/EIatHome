@@ -45,8 +45,8 @@ adds two families to Voyager's:
   fine-resolution files in a seeded random order, from different sessions where it can, trying
   the next file when one can't be used. Fine resolution means HDF5 or filterbank files not named
   as a lower-resolution product (`0001`, `0002`) whose channels are at most 10 Hz wide; it never
-  picks a scan whose target is marked `OFF`, nor a 2-bit recording, whose quantized samples
-  don't normalize to noise-sigma units. In one coarse channel of each (the one containing the target's
+  picks a scan of empty sky (a target marked `OFF`, or `_R` at Parkes: see Tau Ceti below), nor
+  a 2-bit recording, whose quantized samples don't normalize to noise-sigma units. In one coarse channel of each (the one containing the target's
   `freq_mhz`, else up to `tries` drawn at random away from the band edges), it runs the
   de-Doppler search and cuts a window around each of the strongest hits above SNR 10, like
   Voyager's. Only the first 16 time steps of a longer scan are read. Almost every hit like this
@@ -69,12 +69,12 @@ adds two families to Voyager's:
     card says "window at blc1's frequency" (`source.window_type`), not "on-target hit", because no
     detection chose it, and in the first 16 steps of a scan blc1 needn't stand out. blc1 was later
     shown to be interference (Sheikh et al. 2021).
-  - **Tau Ceti**'s two scans aren't of the star. Parkes alternates a target with an empty
-    reference position 0.5° north of it, and marks which with `_S` or `_R` at the end of the
-    source name; both of these are `HIP8102_R`. The star was well outside the beam (6′ wide), so
-    the slices are named "Tau Ceti (0.5° north)" and the hits' cards say they're at a reference
-    position. Those hits can't be put down to the star, which makes them controls, although
-    their family is still `stars`.
+  - **Tau Ceti**'s one hit is interference. Parkes alternates a target with an empty reference
+    position 0.5° north of it, and marks which with `_S` or `_R` at the end of the source name.
+    The hit, at 3152.999999 MHz, is just as strong in the reference scan before it (SNR 51.1,
+    against 49.9), when the star was well outside the beam (6′ wide). Until December 2026 both of
+    this target's scans were reference scans, `HIP8102_R`, chosen by mistake; its nine slices
+    were cut again from scans of the star, which gave five.
   - The other targets are nearby stars: Barnard's Star (GJ 699), Lalande
     21185, Wolf 359, Ross 128 and 61 Cygni (Green Bank), at most 8 targets from the archive in
     all. Each target lists the archive queries to try in order (its name, its HIP number, then a
@@ -104,14 +104,14 @@ adds two families to Voyager's:
   the 2020 windows lands on Voyager's carrier (SNR 615).
 
 The pool's seed fixes every random choice, so re-running it cuts the same slices. Its limits
-keep it small: at most 120 slices and 2 MB. As published, it holds 106 slices (1.7 MB) from 18
+keep it small: at most 120 slices and 2 MB. As published, it holds 102 slices (1.7 MB) from 18
 targets and Voyager 1:
 
 | Target | Telescope | Scans | Hits | Blind windows | Other |
 |---|---|---|---|---|---|
 | Voyager 1 | Green Bank | 2016-09-19; 2020-07-16 (3 scans) | (its own family) | 8 | |
 | Proxima Centauri | Parkes | 2019-04-29 (2 scans) | 0 | 4 | 2 windows at blc1's frequency |
-| Tau Ceti (0.5° north) | Parkes | 2017-09-14; 2017-09-29 | 5 | 4 | the reference position, not the star |
+| Tau Ceti | Parkes | 2017-09-27; 2017-09-29 | 1 | 4 | |
 | Barnard's Star | Green Bank | 2016-10-28 (2 scans) | 0 | 4 | |
 | Lalande 21185 | Green Bank | 2016-06-03; 2016-09-29 | 1 | 4 | |
 | Wolf 359 | Green Bank | 2016-05-24; 2016-10-10 | 3 | 4 | |
