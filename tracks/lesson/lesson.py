@@ -141,12 +141,24 @@ def build(workers):
             "design": design(), "summary": summarize(records), "records": records}
 
 
+def complete(costs):
+    """Whether a play's costs are one finite number for the student and one per pass for the crammer."""
+    numbers = [costs["student"], *costs["crammer"]]
+    return len(costs["crammer"]) == PASSES and all(type(c) is float and np.isfinite(c) for c in numbers)
+
+
 def verify(path=None):
     """Check the published design, signals and summary, and train the REPLAYED signals again."""
     report = json.loads(Path(path or REPORT).read_text())
-    records = {(r["kind"], r["seed"], r["backwards"]): r for r in report["records"]}
-    if report["spec"] != SPEC or report["design"] != design() or list(records) != plan():
+    # The list itself, before it's indexed: a play recorded twice would vanish into one key here,
+    # and still count twice in the summary.
+    jobs = [(r["kind"], r["seed"], r["backwards"]) for r in report["records"]]
+    if report["spec"] != SPEC or report["design"] != design() or jobs != plan():
         raise ValueError(f"The published results aren't {SPEC}'s design")
+    records = dict(zip(jobs, report["records"]))
+    partial = [str(job) for job, r in records.items() if not complete(r["costs"])]
+    if partial:
+        raise ValueError(f"These plays need a finite cost for the student and {PASSES} for the crammer: {', '.join(partial[:5])}")
     changed = [str(job) for job, r in records.items() if tokens_sha256(generate(*job)) != r["tokens_sha256"]]
     if changed:
         raise ValueError(f"These signals no longer generate the same tokens: {', '.join(changed[:5])}")

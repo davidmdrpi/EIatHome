@@ -37,7 +37,7 @@ const skyFields = ({ ra_hours, dec_deg, constellation, distance_label, epoch, te
 
 // Where the telescope pointed for the loaded slices (manifest version 2): one target per
 // family, position and date (pointingId in sample.js). Off-source scans and blind windows are
-// drawn dashed: nothing detected chose them. So are hits from a patch of empty sky.
+// drawn dashed: nothing detected chose them.
 const POINTING_KINDS = { offsource: 'off', 'blind-window': 'off' };
 
 function pointings() {
@@ -48,7 +48,7 @@ function pointings() {
     const sky = s.source.sky;
     const freq = Number(s.source.centre_freq_mhz);
     if (!seen.has(id)) {
-      seen.set(id, { id, family: s.family, kind: POINTING_KINDS[s.family] ?? (/^Empty sky/.test(sky.distance_label) ? 'off' : 'signal'), date: String(sky.epoch ?? '').slice(0, 10), name: sky.target ?? null, ...skyFields(sky), freq_mhz: Number.isFinite(freq) ? freq : undefined });
+      seen.set(id, { id, family: s.family, kind: POINTING_KINDS[s.family] ?? 'signal', date: String(sky.epoch ?? '').slice(0, 10), name: sky.target ?? null, ...skyFields(sky), freq_mhz: Number.isFinite(freq) ? freq : undefined });
     }
   }
   const list = [...seen.values()];

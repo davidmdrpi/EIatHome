@@ -6,7 +6,7 @@
 
 import { ANCHOR, peakTokenizer } from './anchor.js';
 import { deriveSeed, makeRng } from './rng.js';
-import { C, SYMBOLS_PER_LETTER, T, familyById } from './signals.js';
+import { C, T, familyById } from './signals.js';
 import { canonicalOrder } from './slices.js';
 import { SPLITS, analyzeSplits } from './trackb.js';
 import { centralWindow, realSplits, rosettaSplits, syntheticSplits } from './trackb-splits.js';
@@ -44,8 +44,7 @@ async function analyze({ family, k: requested, nFrames, seed, text, sample = nul
     const r = rosettaSplits(nSnippets, seed, text);
     frameSplits = r.frameSplits;
     evaluation = { unit: 'text', description: 'the text in order, about 70% for training, 10% for validation and 20% for testing, cut between snippets' };
-    // Every snippet starts on a letter, so shuffling pairs of tokens shuffles the letters.
-    letters = { size: SYMBOLS_PER_LETTER, rng: makeRng(deriveSeed(seed, 'trackb-rosetta-letters')) };
+    letters = { runs: r.letters, rng: makeRng(deriveSeed(seed, 'trackb-rosetta-letters')) };
     if (r.wrapped) notes.push('The text is shorter than the stream, so it repeats and the test split contains training text. Use a longer text or fewer frames.');
   } else if (familyById[family].real) {
     const r = realSplits(slices, family);
@@ -78,6 +77,7 @@ async function analyze({ family, k: requested, nFrames, seed, text, sample = nul
     k,
     tokenizer: tokenizer ? 'peak' : 'kmeans',
     ...result,
+    longLetters: SPLITS.some((name) => letters?.runs[name][0].some((length) => length > 2)),
     sample: probe && { id: focus.id, split: focus.split, ...probe },
     evaluation,
     preview: Array.from(result.streams.real.train.flatMap((s) => [...s]).slice(0, 48)),

@@ -201,13 +201,14 @@ segment boundary, and every target after a segment's first token is scored once.
 **S1b, the Rosetta text's own control (since app version 0.6.0).** The text is sent as two tokens
 per letter: the high half of each byte, then the low half. The first narrows down the second, so
 context helps even when the letters say nothing, and S1 destroys that coding along with the
-language. S1b puts the letters in random order and keeps each letter's two tokens together. At the
+language. S1b puts the letters in random order and keeps each letter's two tokens together (four to
+eight for a character outside ASCII; versions 0.6.0 to 0.7.1 shuffled the bytes of those). At the
 Live Lab's defaults (2,048 frames, K = 16; seeds 1 to 3), up to 3 tokens of context save 1.06 to
 1.24 bits on the text and 0.77 to 0.83 on its shuffled letters. With pinned tokens they save 1.40
 and 0.87 to 0.89. So beating S1 shows mostly that the pipeline finds the byte coding. The gap to
 S1b, 0.29 to 0.53 bits here, is what the order of the letters adds, and the text beat S1b in all 36
 settings tried (1,024, 2,048 and 4,096 frames; each tokenizer; 3 seeds). At 4,096 frames the text
-repeats, which widens the gap.
+repeats, and 60% of the test split is text the training split also has.
 
 For real data, a **control** row encodes the other real family with this family's tokenizer and
 scores it with this family's n-gram and token models. On the 2020 Voyager cadence, context
