@@ -153,6 +153,7 @@ class ExtractorTests(unittest.TestCase):
         self.assertEqual(x.input_path("https://example.org/a/b.h5"), "https://example.org/a/b.h5")
         self.assertEqual(x.name_of("https://example.org/a/b.h5?x=1"), "b.h5")
         self.assertEqual(x.input_path("data/a.h5"), Path("data/a.h5"))
+        self.assertEqual(x.input_path("http://blpd0.ssl.berkeley.edu/a.h5", allow_http=True), "http://blpd0.ssl.berkeley.edu/a.h5")
         with self.assertRaises(argparse.ArgumentTypeError):
             x.input_path("http://blpd0.ssl.berkeley.edu/Voyager_data/Voyager1.single_coarse.fine_res.h5")
         path = self.folder / "two.h5"
@@ -323,6 +324,37 @@ class PoolTests(unittest.TestCase):
         self.server = FileServer(Files(files))
         self.addCleanup(self.server.close)
         return queries
+
+    def test_a_scan_of_empty_sky_is_passed_over_however_it_is_listed(self):
+        def scan(name, source_name, telescope_id=6):
+            payload = self.scan(name, 57800.25, line_at=self.WIDTH + 900)
+            path = self.folder / name
+            path.write_bytes(payload)
+            with h5py.File(path, "r+") as f:
+                f["data"].attrs.update(source_name=source_name.encode(), telescope_id=telescope_id)
+            return path.read_bytes()
+        scans = {"Parkes_1_HIP8102_R_fine.h5": scan("Parkes_1_HIP8102_R_fine.h5", "HIP8102_R"),  # with Green Bank's id, like Parkes's own files
+                 "id4.0000.h5": scan("id4.0000.h5", "HIP8102_R", 4),
+                 "off.0000.h5": scan("off.0000.h5", "HIP8102_OFF"),
+                 "listed.0000.h5": scan("listed.0000.h5", "HIP8102_R"),
+                 "gbt.0000.h5": scan("gbt.0000.h5", "KEPLER_R")}
+        self.setup_archive(scans, lambda q: [self.archive("listed.0000.h5", 57800.25, target="HIP8102", telescope="Parkes")])
+        urls = [f"{self.server.base}/dl/{name}" for name in scans if name != "listed.0000.h5"]
+        slices = self.run_pool([{"key": "t", "name": "T", "urls": urls, "queries": [{"target": "HIP8102"}], "hits": 1, "blind": 1, "tries": 1}])
+        self.assertEqual({e["source"]["file"] for e in slices}, {"gbt.0000.h5"}, "_R marks a reference position only at Parkes")
+        self.assertEqual(self.last_log.count("empty sky, not the target"), 4, self.last_log)
+
+    def test_peak_near_a_frequency(self):
+        path = self.folder / "p.0000.h5"
+        path.write_bytes(self.scan("p.0000.h5", 57800.25, line_at=self.WIDTH + 900))
+        at = 1500.0 - 2.7939677238464355e-06 * (self.WIDTH + 900)
+        with redirect_stdout(io.StringIO()):
+            line = x.peak_near(path, argparse.Namespace(peak_at=at, width=256))
+            nothing = x.peak_near(path, argparse.Namespace(peak_at=at - 2.7939677238464355e-06 * 600, width=256))
+        self.assertRegex(line, rf"^p\.0000\.h5: TRAPPIST1, MJD 57800\.250000, steps 0-15 of \d+ .* fine channels 772-1027: peak SNR \d+\.\d at {at:.6f} MHz")
+        snr = lambda text: float(re.search(r"SNR ([\d.]+)", text)[1])  # noqa: E731
+        self.assertGreater(snr(line), 30)
+        self.assertLess(snr(nothing), 10)
 
     def test_a_target_gives_hits_and_blind_windows_with_its_sky_and_archive_record(self):
         scans = {"a.0000.h5": self.scan("a.0000.h5", 57800.25, line_at=self.WIDTH + 900),
@@ -784,25 +816,28 @@ class SkyTests(unittest.TestCase):
         for stored, catalogue, true in [(-61.998289, -62.67949, -62.679489), (-61.3206, -62.67949, -62.6794),
                                         (-15.406469, -15.2714, -15.271309), (-16.73, -17.9503, -17.947778),
                                         (-6.558694, -6.1191, -6.119084)]:
-            self.assertAlmostEqual(x.true_declination(stored, catalogue), true, places=5)
+            self.assertAlmostEqual(x.true_declination(26.0, stored, {"ra_deg": 26.01, "dec_deg": catalogue}), true, places=5)
+            self.assertEqual(x.true_declination(27.0, stored, {"ra_deg": 26.01, "dec_deg": catalogue}), stored, "still far away in RA")
         for dec, catalogue in [(-14.2664, -14.2637), (4.7392, 4.6934), (-30.0, -15.0)]:
-            self.assertEqual(x.true_declination(dec, catalogue), dec, "right, northern, or explained by neither error")
+            self.assertEqual(x.true_declination(26.0, dec, {"ra_deg": 26.0, "dec_deg": catalogue}), dec, "right, northern, or explained by neither error")
 
-    def test_parkes_reference_scans_say_they_are_off_the_target(self):
+    def test_a_pointing_is_corrected_only_if_that_puts_it_on_the_target(self):
         target = {"name": "Tau Ceti", "position": {"ra_deg": 26.01701, "dec_deg": -15.93748}}
-        def checked(source_name, dec, family="stars"):
-            entry = {"id": "s", "family": family, "source": {"source_name": source_name, "sky": {
-                "ra_hours": 1.734472, "dec_deg": dec, "frame": "J2000", "telescope": "Parkes", "target": "Tau Ceti", "distance_label": "11.9 light-years"}}}
-            x.check_pointing(entry, target)
-            return entry["source"]
-        on = checked("HIP8102_S", -14.0625)
-        self.assertEqual((on["sky"]["dec_deg"], on["sky"]["target"], on["sky"]["header_dec_deg"]), (-15.9375, "Tau Ceti", -14.0625))
-        self.assertNotIn("window_type", on)
-        off = checked("HIP8102_R", -14.5625)
-        self.assertEqual((off["sky"]["dec_deg"], off["sky"]["target"]), (-15.4375, "Tau Ceti (0.5° north)"))
-        self.assertEqual(off["sky"]["distance_label"], "Empty sky, 0.5° north of Tau Ceti")
-        self.assertEqual(off["window_type"], "hit at a reference position, off the target")
-        self.assertNotIn("window_type", checked("HIP8102_R", -14.5625, "blind-window"), "a blind window is one anywhere")
+        def checked(ra_deg, dec):
+            sky = {"ra_hours": round(ra_deg / 15, 6), "dec_deg": dec, "frame": "J2000", "constellation": "as read"}
+            log = io.StringIO()
+            with redirect_stdout(log):
+                x.check_pointing({"id": "s", "source": {"sky": sky}}, target)
+            return sky, log.getvalue()
+        sky, log = checked(26.01708, -14.0625)
+        self.assertEqual((sky["dec_deg"], sky["header_dec_deg"], sky["constellation"], log), (-15.9375, -14.0625, "Cetus", ""))
+        self.assertNotIn("off_target_deg", sky)
+        # The same declination a degree away in RA, and Parkes's reference position: kept as measured, and flagged.
+        for ra_deg, dec, off in [(27.01701, -14.0625, 2.109), (26.01708, -14.5625, 1.375)]:
+            sky, log = checked(ra_deg, dec)
+            self.assertEqual((sky["dec_deg"], sky["frame"], sky["constellation"], sky["off_target_deg"]), (dec, "J2000", "as read", off))
+            self.assertNotIn("header_dec_deg", sky)
+            self.assertIn("from its target's catalogue position", log)
 
     def test_voyager_1_recedes_about_3_6_au_a_year(self):
         self.assertEqual(x.voyager1_distance(57650.78), "≈136 AU from the Sun")  # 2016-09-19

@@ -250,10 +250,10 @@ def name_of(path):
     return PurePosixPath(urlparse(path).path).name if is_url(path) else path.name
 
 
-def input_path(text):
-    if text.startswith("http://"):
-        raise argparse.ArgumentTypeError("only https:// URLs can be read remotely; download http:// files first")
-    return text if is_url(text) else Path(text)
+def input_path(text, allow_http=False):
+    if text.startswith("http://") and not allow_http:
+        raise argparse.ArgumentTypeError("http:// has no TLS: pass --allow-http to read it, or download the file first")
+    return prefer_https(text) if is_url(text) else Path(text)
 
 
 def channels_per_coarse(header):
@@ -515,46 +515,38 @@ def pointing(header):
 # -D0000, which then unpacks somewhere else again. A true -d reads back as -(2D + k - d), with
 # these k. Nothing in the number shows it, so it takes the target's catalogue position to tell.
 SIGN_ERRORS = (0.0, 99 / 60 + 100 / 3600 - 1)
-# Parkes alternates scans of the target (source name ending _S) with a reference position half a
-# degree north of it (_R): Price et al. 2020, arXiv:1906.07750, section 2.
-PARKES_REFERENCE_NORTH = 0.5
+POINTING_TOLERANCE = 0.02  # degrees from the catalogue position: room for proper motion
 
 
-def true_declination(dec, expected):
-    """A header's declination with either sign error above undone, when that puts it where it's
-    expected (0.02 degrees leaves room for proper motion); otherwise as it is."""
-    if expected >= 0 or abs(dec - expected) <= 0.02:
+def true_declination(ra, dec, position):
+    """A header's declination with either sign error above undone, when that puts the whole
+    pointing within POINTING_TOLERANCE of the target's catalogue position; otherwise as it is.
+    Degrees."""
+    away = lambda d: separation(ra, d, position["ra_deg"], position["dec_deg"])  # noqa: E731
+    if position["dec_deg"] >= 0 or away(dec) <= POINTING_TOLERANCE:
         return dec
-    for k in SIGN_ERRORS:
-        fixed = -(2 * int(-expected) + k + dec)
-        if abs(fixed - expected) <= 0.02:
-            return fixed
-    return dec
+    fixed = [-(2 * int(-position["dec_deg"]) + k + dec) for k in SIGN_ERRORS]
+    return next((d for d in fixed if abs(d) <= 90 and away(d) <= POINTING_TOLERANCE), dec)
 
 
 def check_pointing(entry, target):
     """Checks a slice's recorded position against its target's catalogue position (`position` in
-    the pool, degrees), undoes a declination sign error, and says so when the scan is of Parkes's
-    reference position rather than the target."""
-    position, sky, source = target.get("position"), entry["source"]["sky"], entry["source"]
+    the pool, degrees): undoes a declination sign error if that explains the difference, and
+    otherwise keeps the position as measured and records how far off it is."""
+    position, sky = target.get("position"), entry["source"]["sky"]
     if not position:
         return
-    reference = sky.get("telescope") == "Parkes" and str(source.get("source_name", "")).endswith("_R")
-    ra, expected = position["ra_deg"], position["dec_deg"] + (PARKES_REFERENCE_NORTH if reference else 0)
-    dec = true_declination(sky["dec_deg"], expected)
+    ra = sky["ra_hours"] * 15
+    dec = true_declination(ra, sky["dec_deg"], position)
     if dec != sky["dec_deg"]:
         sky["header_dec_deg"] = sky["dec_deg"]
         sky["dec_deg"] = round(dec, 6)
         sky["frame"] += ", with the sign error in its declination undone"
-        sky["constellation"] = constellation_at(sky["ra_hours"] * 15, dec)
-    off = separation(sky["ra_hours"] * 15, sky["dec_deg"], ra, expected)
-    if off > 0.1:
-        print(f"  warning: {entry['id']} points {off:.2f}° from where its target's catalogue position puts it")
-    if reference:
-        sky["target"] = f"{target['name']} ({PARKES_REFERENCE_NORTH:g}° north)"
-        sky["distance_label"] = f"Empty sky, {PARKES_REFERENCE_NORTH:g}° north of {target['name']}"
-        if entry["family"] == "stars":
-            source["window_type"] = "hit at a reference position, off the target"
+        sky["constellation"] = constellation_at(ra, dec)
+    off = separation(ra, dec, position["ra_deg"], position["dec_deg"])
+    if off > POINTING_TOLERANCE:
+        sky["off_target_deg"] = round(off, 3)
+        print(f"  warning: {entry['id']} points {off:.2f}° from its target's catalogue position")
 
 
 def sky_of(header, reference=None):
@@ -749,6 +741,21 @@ def extract_off(path, args, references):
     return slices
 
 
+def peak_near(path, args):
+    """What --peak-at prints for one file: the strongest de-Doppler peak of its first TIME_STEPS
+    steps, in a slice-wide window centred on that frequency."""
+    z, header, snr, best_drift = prepare(path, args.peak_at, TIME_STEPS)
+    fch1, foff, tsamp = float(header["fch1"]), float(header["foff"]), float(header["tsamp"])
+    first = int(round((args.peak_at - fch1) / foff)) - args.width // 2
+    if first < 0 or first + args.width > z.shape[1]:
+        raise SystemExit(f"{name_of(path)}: the window around {args.peak_at} MHz crosses the edge of its coarse channel.")
+    p = first + int(np.argmax(snr[first:first + args.width]))
+    return (f"{name_of(path)}: {header.get('source_name', '')}, MJD {float(header['tstart']):.6f}, "
+            f"steps 0-{TIME_STEPS - 1} of {int(header.get('time_steps', z.shape[0]))} ({TIME_STEPS * tsamp:.0f} s), "
+            f"coarse channel {header.get('coarse_channel', 0)}, fine channels {first}-{first + args.width - 1}: "
+            f"peak SNR {snr[p]:.1f} at {fch1 + foff * p:.6f} MHz, drifting {best_drift[p] * foff * 1e6 / tsamp:+.4f} Hz/s")
+
+
 # ---------- the slice pool (--pool) ----------
 
 DEFAULT_LIMITS = {"max_slices": 100, "max_bytes": 1_500_000, "max_targets": 8}
@@ -808,11 +815,21 @@ def fine_resolution(entry, product=None):
 OFF_SOURCE = re.compile(r"(^|[^A-Z])OFF([^A-Z]|$)", re.IGNORECASE)
 
 
-def on_target(entry):
-    """Whether an archive entry is a scan of its target, not of empty sky beside it: an OFF scan,
-    or Parkes's reference position (PARKES_REFERENCE_NORTH)."""
-    name = str(entry.get("target", ""))
-    return not OFF_SOURCE.search(name) and not (entry.get("telescope") == "Parkes" and name.endswith("_R"))
+def telescope_of(archive, name, header=None):
+    """Which telescope recorded a file. The archive's record comes first, then the file's name,
+    because Parkes's 2017 files carry Green Bank's id in their headers."""
+    if archive and archive.get("telescope"):
+        return TELESCOPES.get(ARCHIVE_TELESCOPES.get(archive["telescope"]), str(archive["telescope"]))
+    if name.startswith("Parkes_"):
+        return "Parkes"
+    return TELESCOPES.get(int((header or {}).get("telescope_id", -1)))
+
+
+def on_target(source_name, telescope):
+    """Whether a scan is of its target, not of empty sky beside it: an OFF scan, or Parkes's
+    reference position. Parkes alternates scans of the target (source name ending _S) with a
+    position half a degree north of it (_R): Price et al. 2020, arXiv:1906.07750, section 2."""
+    return not OFF_SOURCE.search(source_name) and not (telescope == "Parkes" and source_name.endswith("_R"))
 
 
 def choose_files(entries, target, seed, wanted=None):
@@ -821,7 +838,7 @@ def choose_files(entries, target, seed, wanted=None):
     wanted: how many (all usable ones, in that order, if None)."""
     freq = target.get("freq_mhz")
     usable = [e for e in entries if fine_resolution(e, target.get("product"))
-              and on_target(e)]
+              and on_target(str(e.get("target", "")), telescope_of(e, name_of(str(e.get("url", "")))))]
     if freq is not None:
         window = float(target.get("freq_window_mhz", 2000))
         usable = [e for e in usable if e.get("center_freq") is None or abs(float(e["center_freq"]) - freq) <= window]
@@ -909,6 +926,11 @@ def pool_slices(path, target, pool, args, archive=None):
     hints = {"telescope_id": ARCHIVE_TELESCOPES[archive["telescope"]]} if archive and archive.get("telescope") in ARCHIVE_TELESCOPES else None
     header, n_chans = peek_header(path)
     apply_hints(header, hints)
+    # The file's own word on where it points: a file listed by URL has no archive record, and a
+    # record's target can leave out what the header says.
+    source_name, telescope = str(header.get("source_name", "")).strip(), telescope_of(archive, name_of(path), header)
+    if not on_target(source_name, telescope):
+        raise Unsuitable(f"{name_of(path)} is a scan of {source_name}: empty sky, not the target")
     if abs(float(header["foff"])) * 1e6 > FINE_HZ:
         raise Unsuitable(f"{name_of(path)} has {abs(float(header['foff'])) * 1e6:.3g} Hz channels: not a fine-resolution product")
     if target.get("freq_mhz") is not None:
@@ -1032,9 +1054,9 @@ def located_slices(cut, target, archive):
         sky["target"] = target["name"]
         if target.get("distance_label"):
             sky["distance_label"] = target["distance_label"]
-        if archive and archive.get("telescope"):
-            # The archive's record, over the header: some Parkes files carry Green Bank's id.
-            sky["telescope"] = TELESCOPES.get(ARCHIVE_TELESCOPES.get(archive["telescope"]), str(archive["telescope"]))
+        telescope = telescope_of(archive, entry["source"]["file"], header)
+        if telescope:
+            sky["telescope"] = telescope
         check_pointing(entry, target)
         located.append((payload, entry))
     return located
@@ -1121,7 +1143,7 @@ def run_pool(args):
                     fresh_hashes.add(entry["sha256"])
                     fresh_ids.add(entry["id"])
 
-        read([(input_path(u) if not args.allow_http else prefer_https(u), None) for u in target.get("urls", [])])
+        read([(input_path(u, args.allow_http), None) for u in target.get("urls", [])])
         for query in queries:  # in order, while the target still wants files
             if full or used_files == wanted_files or retrieval_failed():
                 break
@@ -1205,8 +1227,8 @@ def write_manifest(path, entries):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("h5", type=input_path, nargs="*", help="Breakthrough Listen filterbank HDF5 file(s) or https:// URL(s), on-source")
-    parser.add_argument("--off", type=input_path, nargs="+", default=[], help="off-source scans of the same cadence, for the control windows")
+    parser.add_argument("h5", nargs="*", help="Breakthrough Listen filterbank HDF5 file(s) or https:// URL(s), on-source")
+    parser.add_argument("--off", nargs="+", default=[], help="off-source scans of the same cadence, for the control windows")
     parser.add_argument("--out", type=Path, default=Path("web/data/slices"), help="output folder")
     parser.add_argument("--append", action="store_true", help="add to the manifest already in --out instead of replacing it")
     parser.add_argument("--source-base-url", help="where the input files can be downloaded (recorded for each slice)")
@@ -1220,9 +1242,19 @@ def main():
     parser.add_argument("--pool", type=Path, help="cut the slice pool this JSON file defines (tools/slice_pool.json)")
     parser.add_argument("--only", nargs="+", metavar="KEY", help="with --pool: only these targets (the others' slices stay)")
     parser.add_argument("--allow-http", action="store_true",
-                        help="with --pool: read plain-HTTP URLs (the archive's API and files), which have no TLS")
+                        help="read plain-HTTP URLs (the archive's API and most of its files), which have no TLS")
+    parser.add_argument("--peak-at", type=float, metavar="MHZ",
+                        help="write nothing: print each file's strongest de-Doppler peak near this frequency, to compare scans on and off a target")
     args = parser.parse_args()
+    try:
+        args.h5, args.off = ([input_path(text, args.allow_http) for text in texts] for texts in (args.h5, args.off))
+    except argparse.ArgumentTypeError as err:
+        parser.error(str(err))
 
+    if args.peak_at is not None:
+        for path in args.h5:
+            print(peak_near(path, args))
+        return
     args.out.mkdir(parents=True, exist_ok=True)
     if args.pool:
         if args.h5 or args.off:
