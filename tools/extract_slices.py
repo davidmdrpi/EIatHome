@@ -247,7 +247,8 @@ def prefer_https(url):
 
 
 def name_of(path):
-    return PurePosixPath(urlparse(path).path).name if is_url(path) else path.name
+    """The file name of a path, or of a URL, which may be relative (as the archive can give it)."""
+    return PurePosixPath(urlparse(path).path).name if isinstance(path, str) else path.name
 
 
 def input_path(text, allow_http=False):
@@ -430,7 +431,14 @@ def drift_trials(n_t, max_drift=4):
     return np.arange(-max_drift, max_drift + 1e-9, 4 / n_t)
 
 
+def drift_reach(drifts, n_t):
+    """How many channels the steepest of these drifts crosses in n_t time steps."""
+    return int(np.abs(np.round(np.outer(drifts, np.arange(n_t)))).max())
+
+
 def dedoppler(z, drifts):
+    """For each start channel, the highest SNR summed along a straight track, and that track's
+    drift. Tracks that would leave the band are not tried: they'd read its other edge."""
     steps = np.arange(z.shape[0])
     best_snr = np.full(z.shape[1], -np.inf, dtype=np.float32)
     best_drift = np.zeros(z.shape[1], dtype=np.float32)
@@ -438,6 +446,8 @@ def dedoppler(z, drifts):
         shifts = np.round(drift * steps).astype(int)
         total = sum(np.roll(z[t], -s) for t, s in enumerate(shifts))
         snr = total / np.sqrt(z.shape[0])
+        snr[:max(0, -shifts.min())] = -np.inf
+        snr[snr.size - max(0, shifts.max()):] = -np.inf
         better = snr > best_snr
         best_snr[better] = snr[better]
         best_drift[better] = drift
@@ -743,12 +753,15 @@ def extract_off(path, args, references):
 
 def peak_near(path, args):
     """What --peak-at prints for one file: the strongest de-Doppler peak of its first TIME_STEPS
-    steps, in a slice-wide window centred on that frequency."""
+    steps, in a slice-wide window centred on that frequency. The window must leave room for every
+    drift, so that the same search is made of every channel in it."""
     z, header, snr, best_drift = prepare(path, args.peak_at, TIME_STEPS)
     fch1, foff, tsamp = float(header["fch1"]), float(header["foff"]), float(header["tsamp"])
     first = int(round((args.peak_at - fch1) / foff)) - args.width // 2
-    if first < 0 or first + args.width > z.shape[1]:
-        raise SystemExit(f"{name_of(path)}: the window around {args.peak_at} MHz crosses the edge of its coarse channel.")
+    margin = drift_reach(drift_trials(TIME_STEPS), TIME_STEPS)
+    if first < margin or first + args.width + margin > z.shape[1]:
+        raise SystemExit(f"{name_of(path)}: the window around {args.peak_at} MHz is within {margin} channels of its coarse channel's edge, "
+                         "so a drifting signal could leave the band.")
     p = first + int(np.argmax(snr[first:first + args.width]))
     return (f"{name_of(path)}: {header.get('source_name', '')}, MJD {float(header['tstart']):.6f}, "
             f"steps 0-{TIME_STEPS - 1} of {int(header.get('time_steps', z.shape[0]))} ({TIME_STEPS * tsamp:.0f} s), "
@@ -804,8 +817,7 @@ def fine_resolution(entry, product=None):
     """Whether an archive entry may be a high-frequency-resolution filterbank product (HDF5 or
     .fil): not a lower-resolution product, nor a 2-bit recording, whose quantized samples don't
     normalize. product: a marker the file name must contain."""
-    url = str(entry.get("url", ""))
-    name = PurePosixPath(urlparse(url).path).name
+    name = name_of(str(entry.get("url", "")))
     kind = str(entry.get("file_type", "")).lower()
     filterbank = "hdf5" in kind or "filterbank" in kind or name.endswith((".h5", ".fil"))
     return (filterbank and not COARSER_PRODUCT.search(name) and "2bit" not in name.lower()
@@ -1244,21 +1256,24 @@ def main():
     parser.add_argument("--allow-http", action="store_true",
                         help="read plain-HTTP URLs (the archive's API and most of its files), which have no TLS")
     parser.add_argument("--peak-at", type=float, metavar="MHZ",
-                        help="write nothing: print each file's strongest de-Doppler peak near this frequency, to compare scans on and off a target")
+                        help="write nothing: print each file's (--off ones too) strongest de-Doppler peak near this frequency, to compare scans on and off a target")
     args = parser.parse_args()
     try:
         args.h5, args.off = ([input_path(text, args.allow_http) for text in texts] for texts in (args.h5, args.off))
     except argparse.ArgumentTypeError as err:
         parser.error(str(err))
+    files = args.h5 + args.off
+    if args.pool and (files or args.peak_at is not None):
+        parser.error("--pool takes its files from the pool, and only cuts slices: leave out other files and --peak-at")
+    if not args.pool and not files:
+        parser.error("no input files")  # before the manifest is replaced by an empty one
 
     if args.peak_at is not None:
-        for path in args.h5:
+        for path in files:
             print(peak_near(path, args))
         return
     args.out.mkdir(parents=True, exist_ok=True)
     if args.pool:
-        if args.h5 or args.off:
-            raise SystemExit("--pool takes its files from the pool, not the command line.")
         run_pool(args)
         return
     manifest_path = args.out / "index.json"

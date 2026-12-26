@@ -2,7 +2,7 @@
 
 import argparse
 from collections import Counter
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import io
@@ -356,6 +356,77 @@ class PoolTests(unittest.TestCase):
         self.assertGreater(snr(line), 30)
         self.assertLess(snr(nothing), 10)
 
+    def test_peaks_near_the_edge_of_the_band(self):
+        n, foff = 6000, -2.9296875 / 375000
+        noise = (100 + np.random.default_rng(7).normal(size=(16, n))).astype(np.float32)
+        steps = np.arange(16)
+        def scan(name, channels):
+            data = noise.copy()
+            data[steps[channels < n], channels[channels < n]] += 20
+            write_fil(self.folder / name, data, telescope_id=6, source_name="T", fch1=1500.0, foff=foff, tsamp=18.253611008, tstart=57800.25)
+            return self.folder / name
+        def snr(path):
+            return x.prepare(path)[2]
+        # From channel 1 down, a track leaves the band. Its other end, at the top of the band, isn't it.
+        wrapped = scan("wrapped.fil", np.where(steps > 0, n + 1 - 4 * steps, n))
+        self.assertLess(snr(wrapped)[:300].max(), 10)
+        self.assertGreater(snr(wrapped)[n - 300:].max(), 20, "seen where it is, though its track starts just outside the band")
+        upwards = scan("upwards.fil", np.where(steps > 0, 4 * steps - 2, n))
+        self.assertLess(snr(upwards)[n - 300:].max(), 10)
+        # Tracks that stay in the band are found right up to its edges.
+        self.assertEqual(int(np.argmax(snr(scan("first.fil", 4 * steps)))), 0)
+        self.assertEqual(int(np.argmax(snr(scan("last.fil", n - 1 - 4 * steps)))), n - 1)
+
+        # --peak-at takes only windows where every drift stays in the band, 60 channels each way.
+        def peak(path, centre):
+            return x.peak_near(path, argparse.Namespace(peak_at=1500.0 + foff * centre, width=256))
+        interior = scan("interior.fil", 2000 - 4 * steps)
+        with mock.patch.object(x, "channels_per_coarse", lambda header: n):
+            self.assertIn("fine channels 1872-2127: peak SNR 7", peak(interior, 2000))
+            for path, centre in [(wrapped, 128), (interior, 128 + 59), (interior, n - 128 - 59)]:
+                with self.assertRaisesRegex(SystemExit, "within 60 channels of its coarse channel's edge"):
+                    peak(path, centre)
+            self.assertIn("fine channels 60-315:", peak(interior, 128 + 60))
+            self.assertIn(f"fine channels {n - 316}-{n - 61}:", peak(interior, n - 128 - 60))
+
+    def run_cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "argv", ["extract_slices.py", *map(str, argv)]), redirect_stdout(out), redirect_stderr(err):
+            try:
+                x.main()
+            except SystemExit as stop:
+                return stop.code, out.getvalue(), err.getvalue()
+        return 0, out.getvalue(), err.getvalue()
+
+    def test_peak_at_measures_every_file_given(self):
+        for name in ("on.0000.h5", "off.0000.h5"):
+            self.scan(name, 57800.25, line_at=self.WIDTH + 900)
+        on, off = self.folder / "on.0000.h5", self.folder / "off.0000.h5"
+        at = ["--peak-at", 1500.0 - 2.7939677238464355e-06 * (self.WIDTH + 900)]
+        for argv, names in [([on, *at, "--off", off], ["on.0000.h5", "off.0000.h5"]), ([*at, "--off", off], ["off.0000.h5"])]:
+            code, out, _ = self.run_cli(*argv)
+            self.assertEqual((code, re.findall(r"^(\S+): .* peak SNR", out, re.M)), (0, names))
+
+    def test_a_run_without_input_files_is_refused_and_changes_nothing(self):
+        manifest = self.folder / "index.json"
+        manifest.write_text("untouched")
+        for argv in (["--peak-at", 1500], []):
+            code, out, err = self.run_cli("--out", self.folder, *argv)
+            self.assertEqual((code, out), (2, ""))
+            self.assertIn("no input files", err)
+        for argv in (["--peak-at", 1500], ["a.h5"], ["--off", "a.h5"]):
+            code, _, err = self.run_cli("--out", self.folder, *argv, "--pool", "pool.json")
+            self.assertEqual(code, 2)
+            self.assertIn("--pool takes its files from the pool", err)
+        self.assertEqual(manifest.read_text(), "untouched")
+
+    def test_the_archive_can_give_relative_urls(self):
+        scans = {name: self.scan(name, 57800.25, line_at=self.WIDTH + 900) for name in ("gbt.0000.h5", "Parkes_1_HIP8102_R.0000.h5")}
+        self.setup_archive(scans, lambda q: [self.archive("gbt.0000.h5", 57800.25, url="/dl/gbt.0000.h5"),
+                                             self.archive("Parkes_1_HIP8102_R.0000.h5", 57801.25, url="/dl/Parkes_1_HIP8102_R.0000.h5", target="HIP8102_R", telescope=None)])
+        slices = self.run_pool([{"key": "t", "name": "T", "queries": [{"target": "T"}], "files": 2, "hits": 1, "blind": 1, "tries": 1}])
+        self.assertEqual({(e["source"]["file"], e["source"]["url"]) for e in slices}, {("gbt.0000.h5", f"{self.server.base}/dl/gbt.0000.h5")})
+
     def test_a_target_gives_hits_and_blind_windows_with_its_sky_and_archive_record(self):
         scans = {"a.0000.h5": self.scan("a.0000.h5", 57800.25, line_at=self.WIDTH + 900),
                  "b.0000.h5": self.scan("b.0000.h5", 57801.25, line_at=self.WIDTH + 2900, seed=1),
@@ -707,6 +778,14 @@ class PoolTests(unittest.TestCase):
                    for n, (target, telescope) in enumerate(names)]
         chosen = x.choose_files(entries, {"key": "t"}, 7)
         self.assertEqual({e["target"] for e in chosen}, {"HIP8102_S", "KEPLER_R"}, "_R marks a reference position only at Parkes")
+
+    def test_relative_urls_are_read_for_the_telescope_in_the_file_name(self):
+        def chosen(url, target, **extra):
+            return x.choose_files([{"url": url, "file_type": "HDF5", "mjd": 58010, "target": target, **extra}], {"key": "t"}, 7)
+        self.assertEqual(len(chosen("/dl/scan.0000.h5", "T", telescope="GBT")), 1)
+        self.assertEqual(len(chosen("/dl/Parkes_1_HIP8102_S.0000.h5", "HIP8102_S")), 1)
+        self.assertEqual(chosen("/dl/Parkes_1_HIP8102_R.0000.h5", "HIP8102_R"), [], "Parkes's reference position")
+        self.assertEqual(chosen("dl/Parkes_1_HIP8102_R.0000.h5", "HIP8102_R", telescope="Parkes"), [])
 
 
 class FormatTests(unittest.TestCase):
