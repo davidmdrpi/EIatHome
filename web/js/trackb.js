@@ -269,15 +269,22 @@ export function mutualInformation(segments, k, d) {
 
 // S1: the tokens of each segment in random order. Same token frequencies, no order; never
 // moves a token into another segment or split.
-// With a size above 1, runs of that many tokens stay whole and only their order is random. The
-// Rosetta text is sent as two tokens per letter, so a size of 2 puts its letters in random order
-// (S1b): each letter keeps its pair of tokens, and spelling, words and grammar are gone.
-export function shuffleWithin(segments, rng, size = 1) {
-  return segments.map((tokens) => {
-    const out = Uint16Array.from(tokens);
-    for (let i = Math.floor(out.length / size) - 1; i > 0; i--) {
+// runs: for each segment, the lengths of the runs of tokens that stay whole, so that only their
+// order is random. With the Rosetta text's letters as runs (S1b), each letter keeps its tokens,
+// and spelling, words and grammar are gone.
+export function shuffleWithin(segments, rng, runs = null) {
+  return segments.map((tokens, s) => {
+    let at = 0;
+    const pieces = runs ? runs[s].map((length) => tokens.slice(at, (at += length))) : Array.from(tokens, (token) => [token]);
+    for (let i = pieces.length - 1; i > 0; i--) {
       const j = Math.floor(rng.next() * (i + 1));
-      for (let s = 0; s < size; s++) [out[i * size + s], out[j * size + s]] = [out[j * size + s], out[i * size + s]];
+      [pieces[i], pieces[j]] = [pieces[j], pieces[i]];
+    }
+    const out = new Uint16Array(tokens.length);
+    at = 0;
+    for (const piece of pieces) {
+      out.set(piece, at);
+      at += piece.length;
     }
     return out;
   });
@@ -386,8 +393,8 @@ export function controlProfile(controlSegments, trainSegments, centroids, k, dim
 // `streams` holds one draw of each surrogate, which the token model trains on, and
 // `streamCrossEntropy` that draw's own n-gram scores. `entropy`, `crossEntropy` and `compression`
 // are means over `draws` draws.
-// letters: for text, { size, rng } adds a surrogate with its letters, `size` tokens each, in random
-// order (see shuffleWithin). It has its own generator, so the other surrogates are the same draws
+// letters: for text, { runs, rng } adds a surrogate with its letters in random order, where `runs`
+// has each split's letter lengths (rosettaSplits, shuffleWithin). It has its own generator, so the other surrogates are the same draws
 // with it or without it.
 export async function analyzeSplits(frameSplits, { k, dim, rng, control = [], tokenizer = null, probe = null, letters = null }) {
   const encoded = tokenize(frameSplits, k, dim, rng, probe ? [...control, probe] : control, tokenizer);
@@ -402,7 +409,7 @@ export async function analyzeSplits(frameSplits, { k, dim, rng, control = [], to
   };
   const streams = { real: tokens, shuffled: surrogates.shuffled(), markov: surrogates.markov() };
   if (letters) {
-    surrogates.letters = () => mapSplits(tokens, (segments) => shuffleWithin(segments, letters.rng, letters.size));
+    surrogates.letters = () => mapSplits(tokens, (segments, name) => shuffleWithin(segments, letters.rng, letters.runs[name]));
     streams.letters = surrogates.letters();
   }
   const draws = surrogateDraws(targetCount(tokens.test));
