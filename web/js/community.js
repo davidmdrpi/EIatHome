@@ -201,21 +201,36 @@ export function verifyLabCard(card, recomputed) {
 // The group a card's run is replicated within: its spec, unit and dataset.
 export const unitKey = (card) => `${card.spec}#${card.unit}|${cardDataset(card) ?? 'synthetic'}`;
 
-// The largest group of runs found in which every two agree. Agreement isn't transitive, so each
-// run is tried as the start of a group, and the others join from the closest out if they agree with
-// everyone already in. Runs are { card }; the group keeps their order.
+// The largest group of runs in which every two agree, if it's more than half of them; otherwise
+// []. Agreement isn't transitive, so this is an exact search: growing a group from a run and its
+// nearest neighbours can miss a majority. Of groups the same size it takes the one with the
+// earliest runs. Runs are { card }, and the group keeps their order.
 export function agreeingRuns(runs) {
-  const apart = runs.map((a) => runs.map((b) => (a === b ? 0 : farthest(a.card, b.card))));
+  const agrees = runs.map((a) => runs.map((b) => a === b || agree(a.card, b.card)));
   let largest = [];
-  runs.forEach((_, start) => {
-    const group = [start];
-    const others = runs.map((_, i) => i).filter((i) => i !== start && apart[start][i] <= AGREEMENT_TOLERANCE);
-    for (const i of others.sort((a, b) => apart[start][a] - apart[start][b] || a - b)) {
-      if (group.every((j) => apart[i][j] <= AGREEMENT_TOLERANCE)) group.push(i);
+  let toBeat = Math.floor(runs.length / 2);
+  // candidates: the later runs that agree with everyone in the group.
+  const grow = (group, candidates) => {
+    if (group.length > toBeat) {
+      largest = group;
+      toBeat = group.length;
     }
-    if (group.length > largest.length) largest = group;
-  });
-  return runs.filter((_, i) => largest.includes(i));
+    // At most one run can join from any set in which no two agree, so the number of such sets that
+    // hold candidates k and later limits how many of them can join.
+    const sets = [];
+    const limit = [];
+    for (let k = candidates.length - 1; k >= 0; k--) {
+      const home = sets.find((set) => set.every((i) => !agrees[i][candidates[k]]));
+      if (home) home.push(candidates[k]);
+      else sets.push([candidates[k]]);
+      limit[k] = sets.length;
+    }
+    candidates.forEach((i, k) => {
+      if (group.length + limit[k] > toBeat) grow([...group, i], candidates.slice(k + 1).filter((j) => agrees[i][j]));
+    });
+  };
+  grow([], runs.map((_, i) => i));
+  return largest.map((i) => runs[i]);
 }
 
 // Replication status per unit, and per-volunteer counts, for the units that are replicated
@@ -236,7 +251,7 @@ export function summarize(results) {
     // one run per volunteer: their first submission
     const firstRuns = volunteers.map((v) => runs.find((r) => r.submitted_by === v));
     const group = agreeingRuns(firstRuns).map((r) => r.submitted_by);
-    const replicated = group.length > 1 && group.length > firstRuns.length / 2;
+    const replicated = group.length > 1;
     const status = firstRuns.length === 1 ? 'single' : replicated ? 'replicated' : 'disagree';
     const { spec, unit, config } = runs[0].card;
     return {

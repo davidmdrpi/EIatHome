@@ -45,7 +45,8 @@ adds two families to Voyager's:
   fine-resolution files in a seeded random order, from different sessions where it can, trying
   the next file when one can't be used. Fine resolution means HDF5 or filterbank files not named
   as a lower-resolution product (`0001`, `0002`) whose channels are at most 10 Hz wide; it never
-  picks a scan of empty sky (a target marked `OFF`, or `_R` at Parkes: see Tau Ceti below), nor
+  picks a scan of empty sky (a target marked `OFF`, or `_R` at Parkes: see Tau Ceti below; the
+  file's own header is checked too, for files listed by URL), nor
   a 2-bit recording, whose quantized samples don't normalize to noise-sigma units. In one coarse channel of each (the one containing the target's
   `freq_mhz`, else up to `tries` drawn at random away from the band edges), it runs the
   de-Doppler search and cuts a window around each of the strongest hits above SNR 10, like
@@ -71,8 +72,8 @@ adds two families to Voyager's:
     shown to be interference (Sheikh et al. 2021).
   - **Tau Ceti**'s one hit is interference. Parkes alternates a target with an empty reference
     position 0.5° north of it, and marks which with `_S` or `_R` at the end of the source name.
-    The hit, at 3152.999999 MHz, is just as strong in the reference scan before it (SNR 51.1,
-    against 49.9), when the star was well outside the beam (6′ wide). Until December 2026 both of
+    The hit, at 3152.999999 MHz, is just as strong with the star well outside the beam (6′ wide)
+    ([measurements](#tau-cetis-hit-on-and-off-the-star)). Until December 2026 both of
     this target's scans were reference scans, `HIP8102_R`, chosen by mistake; its nine slices
     were cut again from scans of the star, which gave five.
   - The other targets are nearby stars: Barnard's Star (GJ 699), Lalande
@@ -146,6 +147,30 @@ Every pool slice records, as well as the usual `source` fields:
 - `source.time_steps`, for a scan longer than 16 steps: which steps the slice holds;
 - for a window at a named frequency, `source.window_type` (what the card calls it) and
   `source.window_of` (what the frequency is).
+
+#### Tau Ceti's hit, on and off the star
+
+The hit is slice `tauceti-58023-63280-hit-1`. These are the four scans around it, in order, all
+from 2017-09-27 and all measured the same way: the first 16 of 24 time steps (292 s), and the 256
+fine channels from 649989 of coarse channel 69 (715 Hz around 3152.999999 MHz).
+
+| File | Pointing | Start (MJD) | Peak SNR |
+|---|---|---|---:|
+| `Parkes_58023_62941_HIP8102_R_fine.h5` | 0.5° north of the star | 58023.728484 | 51.1 |
+| `Parkes_58023_63280_HIP8102_S_fine.h5` (the slice's) | Tau Ceti | 58023.732407 | 49.9 |
+| `Parkes_58023_63622_HIP8102_R_fine.h5` | 0.5° north of the star | 58023.736366 | 49.9 |
+| `Parkes_58023_63960_HIP8102_S_fine.h5` | Tau Ceti | 58023.740278 | 51.0 |
+
+A transmitter at the star would be missing from the scans off it. This signal is the same in all
+four, doesn't drift, and sits on a whole number of megahertz, so it's local interference. To
+repeat the measurement (it reads about 50 MB of each file, over plain HTTP):
+
+```bash
+base=http://blpd8.ssl.berkeley.edu/dl/Parkes_58023
+python tools/extract_slices.py --allow-http --peak-at 3152.999999 \
+  ${base}_62941_HIP8102_R_fine.h5 ${base}_63280_HIP8102_S_fine.h5 \
+  ${base}_63622_HIP8102_R_fine.h5 ${base}_63960_HIP8102_S_fine.h5
+```
 
 #### Cutting the pool
 
@@ -233,8 +258,10 @@ work unit, so they don't change it.
   - `ra_hours`, `dec_deg`: the pointing in the file header (J2000). Some of the archive's files
     and records store a southern declination with a sign error (−62° 40′ 46″ becomes
     −61° 59′ 54″ or −61° 19′ 14″), so each southern target in `tools/slice_pool.json` carries its
-    catalogue `position`; the tool undoes the error when that brings the pointing to within
-    0.02° of it, and keeps what the header said in `header_dec_deg`;
+    catalogue `position`; the tool undoes the error when that brings the whole pointing
+    (right ascension too) to within 0.02° of it, and keeps what the header said in
+    `header_dec_deg`. A pointing it can't explain stays as measured, with its distance from
+    the target in `off_target_deg`. No published slice has one;
   - `epoch`: the scan's start (UTC);
   - `constellation`: from the IAU boundaries in `web/data/sky/sky.json`;
   - `distance_label`: Voyager 1's distance from the Sun on that date (it recedes about 3.6 AU

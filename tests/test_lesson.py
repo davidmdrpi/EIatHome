@@ -154,9 +154,19 @@ class PublishedTests(unittest.TestCase):
     def test_verify_notices_a_changed_design_signal_or_summary(self):
         self.refused(lambda r: r["design"].update(passes=1), "design")
         self.refused(lambda r: r["records"].pop(), "design")
+        self.refused(lambda r: r["records"].append(r["records"][0]), "design")
+        self.refused(lambda r: r["records"].insert(1, {**r["records"][0], "costs": {"student": 0.0, "crammer": [9.0] * lesson.PASSES}}), "design")
+        self.refused(lambda r: r["records"].reverse(), "design")
         self.refused(lambda r: r["records"][5].update(tokens_sha256="0" * 64), "no longer generate")
         self.refused(lambda r: r["summary"].update(threshold=0.01), "summary")
         self.refused(lambda r: r["records"][-1]["costs"].update(student=0.0), "summary")
+
+    def test_verify_needs_every_play_s_costs(self):
+        self.refused(lambda r: r["records"][5]["costs"]["crammer"].pop(), "9 for the crammer")
+        self.refused(lambda r: r["records"][5]["costs"]["crammer"].append(9.0), "9 for the crammer")
+        for bad in (float("nan"), float("inf"), None, True, "2.5"):
+            self.refused(lambda r: r["records"][5]["costs"].update(student=bad), "finite cost")
+            self.refused(lambda r: r["records"][5]["costs"]["crammer"].__setitem__(3, bad), "finite cost")
 
 
 if __name__ == "__main__":

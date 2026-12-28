@@ -50,6 +50,9 @@ marked † weren't run at all until the design was frozen.
 - **A pass means the run-up taught this network something it needed.** The passes show that clearly
   for parity: the student gets the answers, and the crammer is left guessing.
 - **A fail means little.** The test misses lessons that are too hard for this network, or too easy.
+- **The student also sees more.** It reads 6,300 different chunks, and the crammer reads 700 nine
+  times. So part of a gain could come from more examples of any difficulty, not from easy ones
+  first. v1 can't tell these apart.
 - **A pass isn't evidence of a sender.** The echo was written as a control, and it stays one. But a
   delay that grows from 1 frame to 8 does teach the network to look further back, a step at a time.
   Nature makes signals like that. A pass is a reason to look for the process behind it.
@@ -79,6 +82,14 @@ of them, uses the first 307,200, and refuses fewer, because the threshold was se
   their own, from off-source scans.
 - **The right window.** The test looks for a lesson that ends where the signal does. A repeating
   course could start anywhere, so a search would have to try many windows, and correct for that.
+
+## What the next version should add
+
+- **A third learner:** 5,600 fresh chunks at the final difficulty, then the crammer's 700 once,
+  from the same starting network and with the same exam. The student against this learner is what
+  graded difficulty adds. This learner against the crammer is what more examples add.
+- **The cost of the answers alone,** beside the average over every token, to support any claim that
+  a network learned the skill.
 
 ## How it got here
 

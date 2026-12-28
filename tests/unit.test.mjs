@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { matchedSize, matchedTokenWidth, parameterCount, tokenParameterCount } from '../web/js/models.js';
 import { deriveSeed, makeRng } from '../web/js/rng.js';
-import { C, FAMILIES, T, WOW_PRINTOUT, makeSnippet, normalise, rosettaSymbols, wowIntensities } from '../web/js/signals.js';
+import { C, FAMILIES, T, WOW_PRINTOUT, makeSnippet, normalise, rosettaStream, rosettaSymbols, symbolsPerLetter, wowIntensities } from '../web/js/signals.js';
 import { canonicalOrder, datasetId, describeDataset, parseSlice } from '../web/js/slices.js';
 import { holdoutSplits, mjdDate, sessionPools } from '../web/js/splits.js';
 import { analyzeSplits, compressedBitsPerToken, conditionalEntropies, contextGain, controlProfile, fitMarkov, fitNgram, heldOutCrossEntropy, mutualInformation, ngramBits, sampleMarkov, shuffleWithin, surrogateDraws, targetCount } from '../web/js/trackb.js';
@@ -296,14 +296,13 @@ test('shuffled letters keep each letter’s two tokens, and leave the other surr
   const text = 'abcdefgh '.repeat(40);
   const symbols = Uint16Array.from(rosettaSymbols(text));
   const pairs = (tokens) => Array.from({ length: tokens.length / 2 }, (_, i) => `${tokens[2 * i]},${tokens[2 * i + 1]}`);
-  const [out] = shuffleWithin([symbols], makeRng(4), 2);
+  const [out] = shuffleWithin([symbols], makeRng(4), [symbolsPerLetter(text)]);
   assert.notDeepEqual(pairs(out), pairs(symbols));
   assert.deepEqual(pairs(out).sort(), pairs(symbols).sort(), 'the same letters');
-  assert.deepEqual([...shuffleWithin([Uint16Array.of(1, 2, 3, 4, 5)], makeRng(4), 2)[0]].slice(-1), [5], 'half a letter at the end stays put');
 
-  const { frameSplits } = rosettaSplits(64, 1);
+  const { frameSplits, letters: runs } = rosettaSplits(64, 1);
   const run = (letters) => analyzeSplits(frameSplits, { k: 16, dim: C, rng: makeRng(9), letters });
-  const [plain, r] = [await run(null), await run({ size: 2, rng: makeRng(1) })];
+  const [plain, r] = [await run(null), await run({ runs, rng: makeRng(1) })];
   assert.deepEqual(Object.keys(plain.streams), ['real', 'shuffled', 'markov']);
   for (const table of ['streams', 'entropy', 'crossEntropy', 'streamCrossEntropy', 'compression']) {
     const { letters, ...others } = r[table];
@@ -313,9 +312,45 @@ test('shuffled letters keep each letter’s two tokens, and leave the other surr
   for (const split of ['train', 'validation', 'test']) assert.deepEqual(pairs(r.streams.letters[split][0]).sort(), pairs(r.streams.real[split][0]).sort(), 'no letter leaves its split');
 });
 
+test('letters outside ASCII are shuffled whole too', () => {
+  const text = 'Où est l’été ? 9 €, déjà vu 🙂 '.repeat(15);
+  const decode = (tokens) => new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from({ length: tokens.length / 2 }, (_, i) => (tokens[2 * i] << 4) | tokens[2 * i + 1]));
+  const symbols = Uint16Array.from(rosettaSymbols(text));
+  assert.deepEqual([...new Set(symbolsPerLetter(text))].sort(), [2, 4, 6, 8]);
+  const shuffled = decode(shuffleWithin([symbols], makeRng(4), [symbolsPerLetter(text)])[0]); // throws if a letter came apart
+  assert.notEqual(shuffled, text);
+  assert.deepEqual([...shuffled].sort(), [...text].sort());
+
+  // Over a stream that repeats the text, the runs end where the letters do and at the splits' edges.
+  const { letters, wrapped } = rosettaSplits(100, 1, text);
+  assert.equal(wrapped, true);
+  const ends = (runs) => runs.map((_, i) => runs.slice(0, i + 1).reduce((x, y) => x + y));
+  const lengths = Array(3).fill(symbolsPerLetter(text)).flat();
+  const expected = new Set([...ends(lengths).filter((end) => end < 100 * T), 70 * T, 80 * T, 100 * T]);
+  assert.deepEqual(ends(['train', 'validation', 'test'].flatMap((name) => letters[name][0])), [...expected].sort((x, y) => x - y));
+});
+
+test('the Rosetta text runs to its last symbol before it repeats', () => {
+  const tones = (text, nSnippets) => {
+    const { snippets, wrapped } = rosettaStream(makeRng(5), nSnippets, text);
+    const read = snippets.flatMap((x) => Array.from({ length: T }, (_, t) => {
+      const frame = x.subarray(t * C, (t + 1) * C);
+      return (frame.indexOf(Math.max(...frame)) - 8) / 3; // tones are 3 channels apart from channel 8
+    }));
+    return { read, wrapped };
+  };
+  const text = `${'a'.repeat(1016)}${'b'.repeat(8)}`;
+  const exact = tones(text, 128); // 1,024 letters fill 128 snippets exactly
+  assert.equal(exact.wrapped, false);
+  assert.deepEqual(exact.read, [...rosettaSymbols(text)], 'every symbol once, the last snippet included');
+  const short = tones(text.slice(1), 128); // one letter short: the last snippet ends with the first letter
+  assert.equal(short.wrapped, true);
+  assert.deepEqual(short.read, [...rosettaSymbols(text.slice(1)), ...rosettaSymbols('a')]);
+});
+
 test('at the Live Lab’s defaults, most of what context finds in Rosetta text is letter coding, and the letters’ order adds the rest', async () => {
-  const { frameSplits } = rosettaSplits(128, 1);
-  const { crossEntropy } = await analyzeSplits(frameSplits, { k: 16, dim: C, rng: makeRng(9), letters: { size: 2, rng: makeRng(1) } });
+  const { frameSplits, letters: runs } = rosettaSplits(128, 1);
+  const { crossEntropy } = await analyzeSplits(frameSplits, { k: 16, dim: C, rng: makeRng(9), letters: { runs, rng: makeRng(1) } });
   const [text, letters, shuffled] = ['real', 'letters', 'shuffled'].map((name) => contextGain(crossEntropy[name]));
   assert.ok(shuffled < 0.05, `${shuffled}`);
   assert.ok(letters > 0.5 * text, `letter coding alone saves ${letters.toFixed(2)} of ${text.toFixed(2)} bits`);

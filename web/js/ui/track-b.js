@@ -174,7 +174,7 @@ function lettersNote(r) {
   const { real, letters } = r.crossEntropy;
   const [text, coding] = [contextGain(real), contextGain(letters)];
   const says = (scores) => `${fmt(contextGain(scores))} bits at best (${fmt(scores[0].bits)} → ${fmt(scores[0].bits - contextGain(scores))})`;
-  const parts = ['Is it language? Each letter is sent as two tokens, and the first narrows down the second, so context helps whatever the letters say. “Letters shuffled” sends the same letters in random order: the coding stays, and spelling, words and grammar go.'];
+  const parts = [`Is it language? Each letter is sent as two tokens${r.longLetters ? ' (or four to eight outside ASCII, such as é)' : ''}, and the first narrows down the ${r.longLetters ? 'rest' : 'second'}, so context helps whatever the letters say. “Letters shuffled” sends the same letters in random order: the coding stays, and spelling, words and grammar go.`];
   if (text <= 0.005) parts.push('Here context doesn’t help even with the text itself.');
   else {
     parts.push(`With up to ${real.length - 1} tokens of context, the text improves by ${says(real)} and its shuffled letters by ${coding > 0.005 ? says(letters) : 'nothing'}.`);

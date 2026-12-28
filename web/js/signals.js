@@ -82,7 +82,6 @@ export const WOW_PRINTOUT = '6EQUJ5';
 export const wowIntensities = () => [...WOW_PRINTOUT].map((c) => parseInt(c, 36) + 0.5);
 
 // UTF-8 bytes -> 4-bit symbols (high nibble, then low nibble). No compression, no scrambling.
-export const SYMBOLS_PER_LETTER = 2; // for ASCII, one byte a letter
 export function textToSymbols(text) {
   const bytes = new TextEncoder().encode(text);
   const symbols = new Uint8Array(bytes.length * 2);
@@ -91,6 +90,12 @@ export function textToSymbols(text) {
     symbols[2 * i + 1] = b & 15;
   });
   return symbols;
+}
+
+// How many symbols each character of the text takes: two for ASCII, four to eight for others.
+export function symbolsPerLetter(text = ROSETTA_TEXT) {
+  const encoder = new TextEncoder();
+  return Array.from(text, (letter) => 2 * encoder.encode(letter).length);
 }
 
 const FSK_TONES = 16;
@@ -234,13 +239,13 @@ export function makeSnippet(family, rng, ctx = {}) {
   return GENERATORS[family](rng, ctx);
 }
 
-// A contiguous FSK stream for Track B: consecutive snippets carry consecutive symbols.
+// A contiguous FSK stream for Track B: consecutive snippets carry consecutive symbols. When the
+// text runs out it starts again, in the middle of a snippet if that's where it ends.
 export function rosettaStream(rng, nSnippets, text) {
   const symbols = rosettaSymbols(text);
   const snippets = [];
   for (let i = 0; i < nSnippets; i++) {
-    const start = (i * T) % Math.max(T, symbols.length - T);
-    snippets.push(fskSnippet(rng, symbols.subarray(start, start + T)));
+    snippets.push(fskSnippet(rng, Uint8Array.from({ length: T }, (_, t) => symbols[(i * T + t) % symbols.length])));
   }
   return { snippets, wrapped: nSnippets * T > symbols.length };
 }

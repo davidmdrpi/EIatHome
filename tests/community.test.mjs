@@ -7,6 +7,7 @@ import { test } from 'node:test';
 
 import { AGREEMENT_TOLERANCE, MAX_CARD_BYTES, MAX_ISSUE_URL, agreeingRuns, extractCard, issueLink, submissionText, summarize, validateCard, verifyLabCard } from '../web/js/community.js';
 import { parseRecoveryWindows, recoveryCard, runRecoveryUnit } from '../web/js/recovery.js';
+import { makeRng } from '../web/js/rng.js';
 import { describeDataset } from '../web/js/slices.js';
 import { specSlices } from '../web/js/workunits.js';
 import { makeCard, publishedSlices } from './fixtures.mjs';
@@ -254,6 +255,54 @@ test('one run that disagrees can’t undo a replicated unit, but half of the run
   assert.equal(agreeingRuns(chain).length, 2, 'every two runs of the group agree');
   assert.equal(await status(0, 0.015, 0.03), 'replicated');
   assert.equal(await status(0, 0.015, 0.03, 0.5), 'disagree');
+});
+
+test('a majority is found whatever the order of the runs, even when each has a nearer neighbour outside it', async () => {
+  // Four runs at the corners of a square on two metrics, all within 0.018 of each other, and two
+  // more that are nearer to a corner than the other corners are, and out of reach of the rest.
+  const base = await makeCard(4);
+  const runs = [[-9, -9], [-9, 9], [9, -9], [9, 9], [-19, 0], [19, 0]].map(([gru, linear], i) => {
+    const card = structuredClone(base);
+    card.metrics.prediction_gain.tone.gru += gru / 1000;
+    card.metrics.prediction_gain.tone.linear += linear / 1000;
+    assert.deepEqual([validateCard(card), verifyLabCard(card, base)], [[], []]);
+    return { issue: i + 1, submitted_by: `v${i}`, card };
+  });
+  const orders = (items) => (items.length < 2 ? [items] : items.flatMap((x, i) => orders([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [x, ...rest])));
+  for (const order of orders([0, 1, 2, 3, 4, 5]).filter((_, i) => i % 7 === 0)) {
+    const { units: [unit], leaderboard } = summarize(order.map((i) => runs[i]));
+    assert.equal(unit.status, 'replicated', `${order}`);
+    assert.deepEqual([...unit.agreeing].sort(), ['v0', 'v1', 'v2', 'v3']);
+    assert.deepEqual(leaderboard.filter((p) => p.replicated).map((p) => p.volunteer), ['v0', 'v1', 'v2', 'v3']);
+  }
+});
+
+test('the agreeing runs are the largest majority there is, with ties to the earliest', () => {
+  // One metric per pair that disagrees makes runs with any pattern of agreement.
+  const pattern = (n, agree) => {
+    const runs = Array.from({ length: n }, (_, id) => ({ id, card: { metrics: {} } }));
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) if (!agree(i, j)) runs.forEach((r) => (r.card.metrics[`${i} ${j}`] = r.id === i ? 0.015 : r.id === j ? -0.015 : 0));
+    }
+    return runs;
+  };
+  const rng = makeRng(1);
+  for (let round = 0; round < 60; round++) {
+    const n = 2 + rng.int(0, 7);
+    const density = rng.next();
+    const agrees = Array.from({ length: n }, () => Array.from({ length: n }, () => rng.next() < density));
+    let best = [];
+    for (let mask = 2 ** n - 1; mask > 0; mask--) { // the first bit is the first run, so earlier runs come first
+      const group = Array.from({ length: n }, (_, i) => i).filter((i) => mask & (1 << (n - 1 - i)));
+      if (group.length > Math.max(best.length, n / 2) && group.every((i) => group.every((j) => i >= j || agrees[i][j]))) best = group;
+    }
+    assert.deepEqual(agreeingRuns(pattern(n, (i, j) => agrees[i][j])).map((r) => r.id), best);
+  }
+  // Fifty runs in rings of five, where each disagrees with two of its ring: slow if every group is tried.
+  const rings = pattern(50, (i, j) => Math.floor(i / 5) !== Math.floor(j / 5) || [1, 4].includes(j - i));
+  const start = performance.now();
+  assert.deepEqual(agreeingRuns(rings), [], 'at most two of each ring agree: no majority');
+  assert.ok(performance.now() - start < 3000);
 });
 
 function ingest(dir, issue, env = {}) {

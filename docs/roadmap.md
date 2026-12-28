@@ -29,6 +29,7 @@ Checked items are done. Pick any open one, and say in an issue that you're worki
 - [x] The Rosetta text's own control, its letters shuffled, which separates language from the coding of each letter (Live Lab)
 - [x] Tiny causal language model on token streams, a GRU or a transformer at matched size, scored held out against surrogates, with sampled continuations (Live Lab)
 - [x] The lesson test, `lesson/v1`: whether a signal's run-up is needed to learn its ending, on synthetic lessons and controls ([tracks/lesson](../tracks/lesson/README.md))
+- [ ] The lesson test, `lesson/v2`: a third learner that separates graded difficulty from simply seeing more examples, and the cost of the answers alone ([why](../tracks/lesson/README.md#what-the-next-version-should-add))
 - [ ] The lesson test on real recordings: a tokenizer for long, high time resolution scans, and a threshold from off-source ones
 
 **Phase 4: Volunteers**

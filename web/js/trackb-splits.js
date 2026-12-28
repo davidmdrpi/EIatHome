@@ -9,7 +9,7 @@
 // - real data: one fixed central window per slice, holding out whole scans (or sessions).
 
 import { deriveSeed, makeRng } from './rng.js';
-import { C, T, familyById, makeSnippet, normalise, rosettaStream } from './signals.js';
+import { C, T, familyById, makeSnippet, normalise, rosettaStream, symbolsPerLetter } from './signals.js';
 import { holdoutSplits } from './splits.js';
 import { SPLITS } from './trackb.js';
 
@@ -31,20 +31,34 @@ export function syntheticSplits(family, nSnippets, seed) {
 }
 
 // One continuous transmission: contexts may span snippets within a split, and each split is a
-// separate stretch of the text.
+// separate stretch of the text. `letters` holds the length in symbols of each letter of each
+// split's stretch, for shuffling them whole; a letter a split's edge cuts leaves a piece on each
+// side.
 export function rosettaSplits(nSnippets, seed, text) {
   const { snippets, wrapped } = rosettaStream(makeRng(deriveSeed(seed, 'trackb-rosetta')), nSnippets, text);
   const counts = snippetCounts(nSnippets);
+  const lengths = symbolsPerLetter(text);
   let next = 0;
+  let letter = 0;
+  let left = lengths[0]; // symbols of this letter still to send
   const frameSplits = {};
+  const letters = {};
   for (const name of SPLITS) {
+    letters[name] = [[]];
+    for (let room = counts[name] * T; room > 0;) {
+      const sent = Math.min(left, room);
+      letters[name][0].push(sent);
+      room -= sent;
+      left -= sent;
+      if (!left) left = lengths[++letter % lengths.length];
+    }
     const part = snippets.slice(next, next + counts[name]);
     next += counts[name];
     const frames = new Float32Array(part.length * T * C);
     part.forEach((raw, i) => frames.set(normalise(raw), i * T * C));
     frameSplits[name] = [frames];
   }
-  return { frameSplits, wrapped };
+  return { frameSplits, letters, wrapped };
 }
 
 // The same central C-channel window of every slice, normalized like a generated snippet.
