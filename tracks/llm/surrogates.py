@@ -4,8 +4,10 @@
 score against, and the published baselines use it, but it makes a poor surrogate: with K * K pairs
 and a few hundred training tokens, it mixes in so much uniform noise that even a stream that is a
 first-order Markov chain scores far below its surrogate. This generator backs off to the token
-frequencies instead, as the Live Lab's does (`fitMarkov` in web/js/trackb.js), so a stream with
-only pair structure scores the same as its surrogate.
+frequencies instead, as the Live Lab's does (`fitMarkov` in web/js/trackb.js), so it keeps most of the
+pair structure. It's still a slightly blurred copy, so a stream with only pair structure scores a
+little below its surrogate: that gap alone doesn't show structure longer than pairs
+(docs/experiments.md, section 4.4).
 """
 
 import numpy as np

@@ -293,11 +293,13 @@ export function shuffleWithin(segments, rng, runs = null) {
 // S2: a first-order Markov chain that keeps pair statistics and nothing longer. Its transitions
 // are the n-gram model's own predictions from one token of context: counts from the training
 // split, smoothed by backing off to the token frequencies as much as the validation split
-// supports. So the chain has the pair structure that model can find in the real stream, and a
-// stream with only pair structure scores the same as its surrogate.
+// supports. So the chain has the pair structure that model can find in the real stream.
 // Smoothing every pair by one count instead doesn't do that. When most pairs are never seen
 // (k * k cells against a few hundred tokens), it mixes in so much uniform noise that even a
 // stream that is a Markov-1 chain scores far below its surrogate.
+// Even this chain is smoother than the stream it copies, so a stream with only pair structure
+// scores a little below its surrogate too. Use beyondPairs, not that gap, to look for structure
+// longer than pairs.
 export function fitMarkov(splits, k) {
   const { betas, tables } = fitNgram(splits, k, 1);
   const count = (map, key) => map.get(key) ?? 0;
@@ -357,6 +359,23 @@ const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
 // How many bits context saves at best, against none.
 export const contextGain = (scores) => scores[0].bits - Math.min(...scores.slice(1).map((e) => e.bits));
 
+// How many bits two or more tokens of context save at best, against one. In a stream with only pair
+// structure the token before last says nothing new, so this is near 0 or below. It compares a
+// stream with itself, so unlike the gap between a stream and its Markov-1 surrogate, it doesn't
+// depend on how closely the surrogate copies the pairs.
+export const beyondPairs = (scores) => scores[1].bits - Math.min(...scores.slice(2).map((e) => e.bits));
+
+// Chance alone moves beyondPairs, so a stream's is compared with those of this many Markov-1
+// surrogates of the same size, in ascending order. Beating all 19 should happen by chance 1 time in
+// 20 (docs/experiments.md, section 4.4, has the measured rates). `scored` holds the scores of draws
+// already made; `draw` makes another.
+const PAIR_DRAWS = 19;
+export function pairSurrogates(draw, k, scored = []) {
+  const values = scored.map(beyondPairs);
+  while (values.length < PAIR_DRAWS) values.push(beyondPairs(heldOutCrossEntropy(draw(), k)));
+  return values.sort((a, b) => a - b);
+}
+
 const MAX_LAG = 24;
 
 // How a control family's frames fall on this family's codebook: its commonest token, the share
@@ -392,7 +411,8 @@ export function controlProfile(controlSegments, trainSegments, centroids, k, dim
 // and scored by the same n-gram model as the control.
 // `streams` holds one draw of each surrogate, which the token model trains on, and
 // `streamCrossEntropy` that draw's own n-gram scores. `entropy`, `crossEntropy` and `compression`
-// are means over `draws` draws.
+// are means over `draws` draws. `pairs` has beyondPairs for the real stream, for each of its
+// pairSurrogates and, for text, for the shuffled letters (their mean).
 // letters: for text, { runs, rng } adds a surrogate with its letters in random order, where `runs`
 // has each split's letter lengths (rosettaSplits, shuffleWithin). It has its own generator, so the other surrogates are the same draws
 // with it or without it.
@@ -418,6 +438,8 @@ export async function analyzeSplits(frameSplits, { k, dim, rng, control = [], to
   const crossEntropy = {};
   const streamCrossEntropy = {};
   const compression = {};
+  const pairs = {};
+  let markovScores;
   for (const [name, stream] of Object.entries(streams)) {
     const drawn = [stream, ...Array.from({ length: name === 'real' ? 0 : draws - 1 }, () => surrogates[name]())];
     const plugIn = drawn.map((s) => conditionalEntropies(pooled(s), k));
@@ -426,8 +448,13 @@ export async function analyzeSplits(frameSplits, { k, dim, rng, control = [], to
     [streamCrossEntropy[name]] = heldOut;
     // A mean over draws has no one smoothing to report.
     crossEntropy[name] = name === 'real' ? heldOut[0] : heldOut[0].map(({ context, targets }, i) => ({ context, targets, bits: mean(heldOut.map((e) => e[i].bits)) }));
+    if (name === 'real') pairs.real = beyondPairs(heldOut[0]);
+    if (name === 'markov') markovScores = heldOut;
+    if (name === 'letters') pairs.letters = mean(heldOut.map(beyondPairs));
     compression[name] = mean(await Promise.all(drawn.map((s) => compressedBitsPerToken(pooled(s)))));
   }
+  // Drawn last, so that every other surrogate is the same draw with these or without them.
+  pairs.surrogates = pairSurrogates(surrogates.markov, k, markovScores);
   const all = pooled(tokens);
   const longest = Math.max(...all.map((s) => s.length));
   const lags = Array.from({ length: Math.min(MAX_LAG, longest - 1) }, (_, i) => i + 1);
@@ -441,6 +468,7 @@ export async function analyzeSplits(frameSplits, { k, dim, rng, control = [], to
     crossEntropy,
     streamCrossEntropy,
     draws,
+    pairs,
     compression,
     control: extra.length
       ? { segments: extra, targets: targetCount(extra), crossEntropy: ngramBits(fitted, extra), profile: controlProfile(extra, tokens.train, centroids, k, dim) }

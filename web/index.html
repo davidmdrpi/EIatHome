@@ -121,7 +121,7 @@
 
         <div class="panel wide">
           <h2>5. Track B: radio tokens</h2>
-          <p class="muted">A k-means tokenizer turns each frame into one of <i>K</i> “radio tokens”. Or pick the pinned tokenizer, which fits nothing: a frame is token 0 if no channel reaches 6 noise sigma, and otherwise the 2-channel bin of its brightest channel. Then we ask whether the token stream behaves like a language, compared with surrogates: <b>shuffled</b> (each snippet’s tokens in random order) and <b>Markov-1</b> (same pair statistics, nothing longer). The Rosetta text has a third, <b>letters shuffled</b> (the same letters in random order), which shows how much of its structure is language.</p>
+          <p class="muted">A k-means tokenizer turns each frame into one of <i>K</i> “radio tokens”. Or pick the pinned tokenizer, which fits nothing: a frame is token 0 if no channel reaches 6 noise sigma, and otherwise the 2-channel bin of its brightest channel. Then we ask whether the token stream behaves like a language, compared with surrogates: <b>shuffled</b> (each snippet’s tokens in random order) and <b>Markov-1</b> (drawn from the stream’s pair statistics, with nothing longer). The Rosetta text has a third, <b>letters shuffled</b> (the same letters in random order), which shows how much of its structure is language.</p>
           <p class="muted small">The frames are split into training, validation and test parts before anything is fitted: the tokenizer and the Markov-1 surrogate learn from the training part only, and every held-out score uses the test part. No statistic looks across the boundary of a snippet, slice or split. Real data uses one fixed window per slice and holds out whole scans, or whole sessions once there are three.</p>
           <div class="controls">
             <label class="field"><span>Tokens (K)</span>
@@ -140,6 +140,7 @@
               <canvas id="tb-entropy" data-height="190" aria-label="Held-out cross-entropy by context length"></canvas>
               <div class="table-wrap"><table id="tb-entropy-table"></table></div>
               <p class="muted small">A smoothed n-gram model fitted on the training split (its smoothing chosen on the validation split) and scored on the test split. Lower means the context predicts the next token. The gap between real and shuffled is what order adds: shuffling keeps each snippet’s tokens, so it can still dip a little when snippets differ in content. For real data, a control row scores the other real family with this family’s tokenizer and model. Read the control by how much context lowers it, not by its level: frames that mostly fall on one token type score low even with no context.</p>
+              <p id="tb-pairs-note" class="muted small"></p>
               <p id="tb-control-note" class="muted small" hidden></p>
               <details class="small">
                 <summary>Plug-in estimates (biased when there are more contexts than tokens)</summary>

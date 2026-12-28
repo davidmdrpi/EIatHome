@@ -6,7 +6,7 @@ import { deriveSeed, makeRng } from '../web/js/rng.js';
 import { C, FAMILIES, T, WOW_PRINTOUT, makeSnippet, normalise, rosettaStream, rosettaSymbols, symbolsPerLetter, wowIntensities } from '../web/js/signals.js';
 import { canonicalOrder, datasetId, describeDataset, parseSlice } from '../web/js/slices.js';
 import { holdoutSplits, mjdDate, sessionPools } from '../web/js/splits.js';
-import { analyzeSplits, compressedBitsPerToken, conditionalEntropies, contextGain, controlProfile, fitMarkov, fitNgram, heldOutCrossEntropy, mutualInformation, ngramBits, sampleMarkov, shuffleWithin, surrogateDraws, targetCount } from '../web/js/trackb.js';
+import { analyzeSplits, beyondPairs, compressedBitsPerToken, conditionalEntropies, contextGain, controlProfile, fitMarkov, fitNgram, heldOutCrossEntropy, mutualInformation, ngramBits, pairSurrogates, sampleMarkov, shuffleWithin, surrogateDraws, targetCount } from '../web/js/trackb.js';
 import { rosettaSplits } from '../web/js/trackb-splits.js';
 import { ROSETTA_CORPUS, SPEC_FAMILIES, specSlices, workUnitConfig } from '../web/js/workunits.js';
 import { entry, lineSlice, publishedSlices, sha256, sliceBytes } from './fixtures.mjs';
@@ -229,10 +229,10 @@ test('held-out cross-entropy finds the structure in English text', () => {
   assert.ok(ce[3] < markov[3] - 0.2, 'text has structure longer than pairs; a Markov-1 copy does not');
 });
 
-test('the Markov-1 surrogate is a fair null: a stream with only pair structure scores the same', () => {
+test('the Markov-1 surrogate keeps the pair structure of a stream that has nothing else', () => {
   // Streams drawn from random Markov-1 chains (each token leads to at most 4 others), in snippets
-  // of 16 as the Live Lab's are. Nothing in them is longer than a pair, so real should match its
-  // surrogate at 3 tokens of context. Smoothing every pair by one count put the surrogate 0.75 bits
+  // of 16 as the Live Lab's are. Nothing in them is longer than a pair, so real should come close to
+  // its surrogate at 3 tokens of context (on smoother chains it's farther below). Smoothing every pair by one count put the surrogate 0.75 bits
   // higher at K = 16 and 2.1 at K = 32, which read as structure beyond pairs.
   for (const k of [16, 32]) {
     const gaps = Array.from({ length: 12 }, (_, seed) => {
@@ -251,6 +251,32 @@ test('the Markov-1 surrogate is a fair null: a stream with only pair structure s
     assert.ok(Math.abs(mean) < 0.08, `K = ${k}: mean gap ${mean.toFixed(3)}`);
     assert.ok(Math.max(...gaps.map(Math.abs)) < 0.35, `K = ${k}: ${gaps.map((g) => g.toFixed(2))}`);
   }
+});
+
+test('structure longer than pairs shows in English text, and rarely in streams that have only pairs', () => {
+  const k = 16;
+  const counts = { train: 90, validation: 13, test: 25 };
+  const passes = (tokens, rng) => {
+    const chain = fitMarkov(tokens, k);
+    const surrogates = pairSurrogates(() => eachSplit(tokens, (segments) => sampleMarkov(chain, segments.map((s) => s.length), rng)), k);
+    assert.equal(surrogates.length, 19);
+    return beyondPairs(heldOutCrossEntropy(tokens, k)) > surrogates.at(-1);
+  };
+  // Random chains whose tokens lead to a few others, or to all of them unevenly: the smoother ones
+  // score well below their surrogate, which isn't structure beyond pairs.
+  let falseAlarms = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const rng = makeRng(seed);
+    const source = { k, unigram: new Float64Array(k).fill(1), transitions: new Float64Array(k * k) };
+    for (let a = 0; a < k; a++) {
+      if (seed % 2) for (let j = 0; j < 4; j++) source.transitions[a * k + rng.int(0, k)] += rng.next() + 0.1;
+      else for (let j = 0; j < k; j++) source.transitions[a * k + j] = -Math.log(rng.next() + 1e-9);
+    }
+    const tokens = Object.fromEntries(Object.entries(counts).map(([name, n]) => [name, sampleMarkov(source, Array(n).fill(16), rng)]));
+    if (passes(tokens, rng)) falseAlarms += 1;
+  }
+  assert.ok(falseAlarms <= 3, `${falseAlarms} of 20 streams with only pairs`);
+  for (const seed of [1, 2, 3]) assert.ok(passes(textSplits(Uint16Array.from(rosettaSymbols().subarray(0, 2048))), makeRng(seed)), `text, seed ${seed}`);
 });
 
 test('the Markov-1 surrogate’s transitions are the n-gram model’s own predictions from one token', () => {

@@ -191,10 +191,9 @@ The k-means tokenizer is fitted on training frames only. S1 shuffles the tokens 
 segment (snippet, slice or split), so it isolates order: it keeps each segment's tokens and can
 still dip a little when segments differ in content. S2 is a Markov-1 chain counted on training
 transitions only. It backs off from a pair's count to its token's frequency, as the n-gram model
-does with one token of context, so a stream with only pair structure scores the same as its
-surrogate. The scores shown for S1 and S2 are means over up to 10 draws, enough to score 2,000
-test tokens. The n-gram model and the token model learn from the same
-data, the training split; the validation split only chooses the n-gram's smoothing and the token
+does with one token of context, so it keeps the pair structure that model can find. The scores shown
+for S1 and S2 are means over up to 10 draws, enough to score 2,000 test tokens. The n-gram model and
+the token model learn from the same data, the training split; the validation split only chooses the n-gram's smoothing and the token
 model's epoch. No statistic, n-gram context, token-model window or compressed block crosses a
 segment boundary, and every target after a segment's first token is scored once.
 
@@ -218,13 +217,37 @@ copies of the same few windows on both sides of the split made off-source noise 
 (3.90 → 3.22 bits). Each real-data test split has only 45 scored tokens, so small differences are
 noise.
 
+**Structure longer than pairs (since app version 0.8.0).** The gap between the real row and S2
+doesn't show it. S2 is a slightly blurred copy of the stream's pairs, so a stream with only pairs
+beats its own S2 too: by 0.06 bits on average at K = 16 and up to 0.36, and by 0.15 and up to 0.44 at
+K = 32 (80 streams each, with the Rosetta text's own pair statistics). The text beats it by 0.02 to
+0.50, which overlaps that. So the Live Lab compares the stream with itself: how much two or three
+tokens of context save over one. Without anything longer than pairs, that is about zero or below.
+Chance moves it, so it's compared with the same number for 19 S2 streams:
+
+| Streams | Beat all 19 |
+|---|---:|
+| Only pairs, 2,048 frames | 1% to 8% |
+| Only pairs, 45 test tokens like the real data, K = 8 or 16 | 4% to 8% |
+| Only pairs, 45 test tokens, K = 32 or pinned tokens | 4% to 15% |
+| Rosetta text, 2,048 or 4,096 frames | 40 of 40 |
+| Rosetta text, 1,024 frames | 17 of 20 |
+| The same texts, letters shuffled | 39 of 60 |
+
+(All three K and the pinned tokens. The streams with only pairs come from random chains of three
+kinds, from sharp to nearly flat, with 60 to 700 streams for each kind and setting.) A stream with only
+pairs should pass 1 time in 20. Sharp chains pass less often, and nearly flat ones more, because a
+few tokens aren't enough to fit all the pairs. So on 45 test tokens a pass is weak evidence, and a
+fail says little: the test misses all but strong structure there. The shuffled letters often pass
+because each letter is two tokens, which is structure longer than a pair but not language: read the
+test beside S1b.
+
 **S2 before app version 0.5.0** gave every pair one extra count instead. With K × K pairs and a few
 hundred training tokens, that mixed in so much uniform noise that the surrogate lost most of the
 pair structure it's meant to keep. On random streams that are Markov-1 chains (2,048 frames in
-snippets of 16), it scored above the real stream by 0.75 bits at K = 16 and 2.1 at K = 32, where
-a fair surrogate scores the same: the present one is within 0.02 on average, and within 0.2 on
-every stream tried (40 for each K). So a gap between real and Markov-1 in earlier results isn't
-evidence of structure beyond pairs.
+snippets of 16), it scored above the real stream by 0.75 bits at K = 16 and 2.1 at K = 32. The
+present one came within 0.2 on those streams, but not on every kind, as above. (Until version 0.8.0
+this page said a stream with only pair structure scores the same as its surrogate. That was wrong.)
 
 ### 4.5 The lesson test
 

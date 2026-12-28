@@ -140,6 +140,7 @@ test('both token models find the structure in Rosetta text but not in shuffled t
   const saved = Object.fromEntries(ngram.map(([name, none, ...context]) => [name, Number(none) - Math.min(...context.slice(0, 3).map(Number))]));
   assert.ok(saved.shuffled < saved['letters shuffled'] - 0.5 && saved['letters shuffled'] < saved.real - 0.1, JSON.stringify(saved));
   assert.match(await page.textContent('#tb-control-note'), /^Is it language\? .* So \d+% of the improvement is letter coding, and the order of the letters adds the other 0\.\d+ bits\.$/);
+  assert.match(await page.textContent('#tb-pairs-note'), /two or three save 0\.\d+ bits here\. On 19 Markov-1 streams.* This stream beats all 19,.*Don’t read the gap between the real and Markov-1 rows as this/);
   for (const [arch, label] of [['gru', 'GRU'], ['transformer', 'Transformer']]) {
     await page.selectOption('#tb-lm-arch', arch);
     await page.click('#tb-lm');

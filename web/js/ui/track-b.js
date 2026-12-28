@@ -41,7 +41,7 @@ export function onTrackB(msg) {
     state.tokenLm = null;
     state.pendingTokens = null;
     for (const id of ['tb-tiles', 'tb-entropy-table', 'tb-plugin-table']) $(id).replaceChildren();
-    $('tb-notes').textContent = '';
+    for (const id of ['tb-notes', 'tb-pairs-note']) $(id).textContent = '';
     renderTokenModel();
     renderSampleScoreB();
     return;
@@ -89,6 +89,7 @@ export function renderTrackB() {
   fillTable($('tb-entropy-table'), ['Context', ...r.crossEntropy.real.map((e) => e.context), 'Tokens scored'], rows);
   if (r.sample) $('tb-entropy-table').tBodies[0].lastElementChild.className = 'this-sample';
   renderSampleScoreB();
+  $('tb-pairs-note').textContent = pairsNote(r);
   const note = r.control?.profile ? controlNote(r) : r.crossEntropy.letters ? lettersNote(r) : '';
   $('tb-control-note').textContent = note;
   $('tb-control-note').hidden = !note;
@@ -165,6 +166,24 @@ function controlNote(r) {
   };
   const drift = r.family === 'voyager' && gain(real) > 0.3 ? ', as its carrier and sidebands drift steadily across the window from frame to frame' : '';
   parts.push(`Context is the test. With up to ${real.length - 1} tokens of it, ${name} ${says(control)}, ${gain(real) > 0.005 ? 'while' : 'and'} ${own} ${says(real)}${drift}.`);
+  return parts.join(' ');
+}
+
+// Whether the stream has structure longer than pairs of tokens. Its gap to the Markov-1 row can't
+// say: that surrogate is a slightly blurred copy, so even a stream with only pairs beats it.
+const FEW_TARGETS = 200; // below this, streams with only pairs pass up to 1 time in 7 (docs/experiments.md, 4.4)
+export function pairsNote({ pairs, sizes }) {
+  const { real, surrogates, letters } = pairs;
+  const [low, high] = [surrogates[0], surrogates.at(-1)];
+  const saves = (bits) => (bits > 0.005 ? `save ${fmt(bits)} bits` : bits < -0.005 ? `cost ${fmt(-bits)} bits` : 'change nothing');
+  const few = sizes.test.targets < FEW_TARGETS;
+  const parts = [`Is there structure longer than pairs? Next to one token of context, two or three ${saves(real)} here. On ${surrogates.length} Markov-1 streams, which have only pairs, the change is between ${fmt(low)} and ${fmt(high)} bits saved.`];
+  if (real > high) {
+    parts.push(`This stream beats all ${surrogates.length}, which a stream with only pairs does about 1 time in ${surrogates.length + 1}${few ? ', or up to 1 in 7 on a test split this small' : ''}.`);
+    if (letters > 0.005) parts.push(`Its shuffled letters save ${fmt(letters)}, so that much comes from sending each letter as two tokens.`);
+  } else parts.push('This stream is no better than those, so this run shows nothing beyond pairs.');
+  if (few) parts.push(`With only ${sizes.test.targets} test tokens, the test misses all but strong structure.`);
+  parts.push('Don’t read the gap between the real and Markov-1 rows as this: the Markov-1 stream is a slightly blurred copy, so even a stream with only pairs beats it.');
   return parts.join(' ');
 }
 
