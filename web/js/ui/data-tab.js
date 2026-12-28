@@ -1,7 +1,7 @@
 // The Data tab: real-data slices, from this site or the volunteer's files, and the Rosetta text.
 
 import { fmt } from '../plots.js';
-import { driftToHzPerS, FAMILIES, familyById, ROSETTA_TEXT, T } from '../signals.js';
+import { driftToHzPerS, FAMILIES, familyById, MIN_TEXT_BYTES, ROSETTA_TEXT, T, textLongEnough } from '../signals.js';
 import { forWorkers, loadSliceFiles } from '../slices.js';
 import { $, fillTable, state, store } from './common.js';
 import { familyAvailable, renderFamilies, selectFamily, setSample } from './live-lab.js';
@@ -76,6 +76,10 @@ export function wireData() {
 
   $('rosetta-apply').onclick = () => {
     const text = $('rosetta-text').value;
+    if (!textLongEnough(text)) {
+      $('rosetta-status').textContent = `That text is too short, so nothing changed. It needs at least ${MIN_TEXT_BYTES} characters, so that training and evaluation each get a stretch of their own.`;
+      return;
+    }
     state.text = text === ROSETTA_TEXT ? '' : text;
     store.set('rosettaText', state.text);
     broadcast({ type: 'text', text: state.text });

@@ -113,6 +113,8 @@ rounds to zero never reads `-0.00`, plural possessives, and the split names Trac
 share. `tests/browser.test.mjs` serves this folder and drives the Live Lab in
 headless Chromium. It checks that:
 
+- axe-core finds no accessibility problem on any tab, in either theme, on a desktop or a phone;
+- slices too narrow to use and texts too short to split are refused with a reason;
 - slice metadata is always shown as text;
 - the published slices load, and a run on one session is labelled as reconstruction;
 - reordering a manifest and renaming its files gives identical work-unit results;

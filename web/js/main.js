@@ -5,7 +5,7 @@ import { MERGE_SPEC_V1 } from './merge.js';
 import { RECOVERY_SPEC } from './recovery.js';
 import { ROSETTA_TEXT } from './signals.js';
 import { loadPublishedSlices } from './slices.js';
-import { $, PREVIEW, state, store } from './ui/common.js';
+import { $, PREVIEW, scrollable, state, store } from './ui/common.js';
 import { loadCommunity } from './ui/community-results.js';
 import { ledgers, loadPilotStatus, renderContributionsTab } from './ui/contributions-tab.js';
 import { setSlices, wireData } from './ui/data-tab.js';
@@ -58,6 +58,7 @@ function init() {
     for (const id of ['theme', 'wu-download', 'wu-download-all', 'mg-download', 'rc-download', 'rc-download-all', 'review-download']) $(id).hidden = true;
   }
   applyTheme();
+  document.querySelectorAll('.table-wrap').forEach(scrollable);
   $('backend').value = store.get('backend', 'auto');
   $('wu-spec').textContent = SPEC;
   $('wu-number').max = MAX_UNIT;

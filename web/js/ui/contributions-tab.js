@@ -4,7 +4,7 @@
 import { tally } from '../contributions.js';
 import { cardLifecycle, communityIndex, nextSteps, openShards, pilotLifecycle, pilotStatusProblems, roundShards, roundText, sortLifecycles, STATE_LABELS } from '../lifecycle.js';
 import { fmt } from '../plots.js';
-import { $, element, fillTable, link, makeRow, plural, REPO } from './common.js';
+import { $, element, fillTable, link, makeRow, plural, REPO, scrollable } from './common.js';
 import { cardOutcome, contributions, keptCards, MEASURED, openReview } from './review.js';
 
 // What the Contributions tab reads: the community results (loadCommunity) and the checkpoint
@@ -124,6 +124,7 @@ function renderPilotContributions(pilot) {
         shards.map((s) => [s.shard, s.contributions, `${s.training_targets} of ${total}`, fmt(s.weight, 3), fmt(s.weight / s.contributions, 3)]));
       const wrap = element('div', null, 'table-wrap');
       wrap.append(table);
+      scrollable(wrap);
       const who = Object.entries(round.volunteer_weights).sort((a, b) => b[1] - a[1]).map(([v, w]) => `${v} ${fmt(w, 3)}`).join(', ');
       const outcomes = round.contributors.filter((c) => c.weight === 0).map((c) => `shard ${c.shard} (${c.volunteer ?? c.submission.slice(0, 12)}): ${c.status}${c.reason ? `, ${c.reason}` : ''}`);
       // Excluded after this round merged them: still in it while it's live.

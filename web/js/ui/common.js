@@ -3,6 +3,7 @@
 // in this folder.
 
 import { submissionText } from '../community.js';
+import { textLongEnough } from '../signals.js';
 import { MAX_UNIT } from '../workunits.js';
 
 export const REPO = 'https://github.com/davidmdrpi/EIatHome';
@@ -59,6 +60,13 @@ export const store = {
   },
 };
 
+// The visitor's own Rosetta text, or '' for the default one. Earlier versions kept texts too short
+// to use.
+function savedText() {
+  const text = store.get('rosettaText', '');
+  return typeof text === 'string' && textLongEnough(text) ? text : '';
+}
+
 export const state = {
   family: 'tone',
   sample: null, // the random sky sample's slice, while its family is selected
@@ -75,10 +83,24 @@ export const state = {
   card: null,
   issue: null, // the card's GitHub issue link: { url, prefilled }
   stopLoop: false,
-  text: store.get('rosettaText', ''),
+  text: savedText(),
   results: store.get('results', []),
   theme: store.get('theme', 'auto'),
 };
+
+// Lets the keyboard scroll a wide table in its .table-wrap: it takes focus only while it overflows.
+const wrapSizes = new ResizeObserver((entries) => {
+  for (const { target } of entries) {
+    const wrap = target.closest('.table-wrap');
+    if (!wrap) continue;
+    if (wrap.scrollWidth > wrap.clientWidth) wrap.tabIndex = 0;
+    else wrap.removeAttribute('tabindex');
+  }
+});
+export function scrollable(wrap) {
+  wrapSizes.observe(wrap);
+  for (const table of wrap.querySelectorAll('table')) wrapSizes.observe(table);
+}
 
 export function legend(beforeCanvas, series) {
   let el = beforeCanvas.previousElementSibling;

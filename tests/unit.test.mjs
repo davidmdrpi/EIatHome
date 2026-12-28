@@ -55,6 +55,18 @@ test('slice loading verifies the SHA-256 of the bytes', async () => {
 
   const loaded = await parseSlice(entry({ id: 'c', digest: sha256(ones) }), ones);
   assert.equal(loaded.sha256, sha256(ones));
+  // A window can move 6 channels either way, so a slice needs 64 + 12.
+  const cut = (width) => parseSlice({ ...entry({ id: 'e' }), shape: [16, width] }, new ArrayBuffer(16 * width * 4));
+  await assert.rejects(cut(75), /e: needs at least 76 channels, has 75/);
+  await assert.rejects(cut(76.5), /needs at least 76 channels/);
+  const narrow = await cut(76);
+  narrow.data.forEach((_, i) => (narrow.data[i] = 1 + (i % 76)));
+  for (let seed = 0; seed < 40; seed++) {
+    const { raw } = makeSnippet('voyager', makeRng(seed), { slices: [narrow] });
+    assert.ok(raw.every((v, i) => v === raw[0] + (i % C)), 'the window stays inside its rows');
+  }
+  for (const bad of [NaN, Infinity]) await assert.rejects(parseSlice(entry({ id: 'f' }), sliceBytes((i) => (i === 900 ? bad : 1))), /f: holds values that aren't finite numbers/);
+
   const noDigest = await parseSlice(entry({ id: 'd' }), twos);
   assert.equal(noDigest.sha256, sha256(twos), 'records the computed digest when the manifest has none');
 });

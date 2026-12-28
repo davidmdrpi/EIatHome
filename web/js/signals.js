@@ -6,6 +6,8 @@
 
 export const T = 16; // time steps per snippet: all that Breakthrough Listen's high-resolution product has
 export const C = 64; // channels per snippet
+const MAX_SHIFT = 6; // channels a real slice's window moves off centre at random, either way
+export const MIN_SLICE_WIDTH = C + 2 * MAX_SHIFT;
 
 // Used to express drift rates in Hz/s when no real slice metadata is loaded:
 // Breakthrough Listen's high-spectral-resolution product at Green Bank.
@@ -141,6 +143,11 @@ function fskSnippet(rng, symbols) {
   return x;
 }
 
+// The shortest text whose evaluation region (30% of its symbols, two to a byte) holds a whole
+// snippet.
+export const MIN_TEXT_BYTES = 27;
+export const textLongEnough = (text) => new TextEncoder().encode(text).length >= MIN_TEXT_BYTES;
+
 let cachedText = null;
 let cachedSymbols = null;
 export function rosettaSymbols(text = ROSETTA_TEXT) {
@@ -221,12 +228,13 @@ function sliceSnippet(family, rng, ctx) {
   return { raw, label: { group: slice.group, slice: slice.id } };
 }
 
-// A C-channel window, shifted by up to 6 channels, from a random slice of `family`.
+// A C-channel window, shifted by up to MAX_SHIFT channels, from a random slice of `family`. Slices
+// must be at least MIN_SLICE_WIDTH channels wide (parseSlice checks), so it never leaves the slice.
 function sliceWindow(family, rng, ctx) {
   const slices = (ctx.slices ?? []).filter((s) => s.family === family);
   if (!slices.length) throw new Error(`No ${familyById[family].label} slices loaded`);
   const slice = slices[rng.int(0, slices.length)];
-  const offset = rng.int(-6, 7);
+  const offset = rng.int(-MAX_SHIFT, MAX_SHIFT + 1);
   const first = Math.round(slice.width / 2 - C / 2) + offset;
   const raw = new Float32Array(T * C);
   for (let t = 0; t < T; t++) {

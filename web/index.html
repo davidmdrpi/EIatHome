@@ -26,17 +26,19 @@
         </select>
       </label>
       <span id="backend-status" class="chip" role="status">Starting…</span>
-      <button id="theme" class="ghost" type="button" aria-label="Switch colour theme">Theme: auto</button>
+      <button id="theme" class="ghost" type="button" title="Switch colour theme">Theme: auto</button>
     </div>
   </header>
 
-  <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="lab" aria-selected="true">Live Lab</button>
-    <button role="tab" data-tab="units" aria-selected="false">Work units</button>
-    <button role="tab" data-tab="recovery" aria-selected="false">Recovery</button>
-    <button role="tab" data-tab="contributions" aria-selected="false">Contributions</button>
-    <button role="tab" data-tab="data" aria-selected="false">Data</button>
-    <button role="tab" data-tab="about" aria-selected="false">About</button>
+  <nav aria-label="Sections">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="lab" aria-selected="true">Live Lab</button>
+      <button role="tab" data-tab="units" aria-selected="false">Work units</button>
+      <button role="tab" data-tab="recovery" aria-selected="false">Recovery</button>
+      <button role="tab" data-tab="contributions" aria-selected="false">Contributions</button>
+      <button role="tab" data-tab="data" aria-selected="false">Data</button>
+      <button role="tab" data-tab="about" aria-selected="false">About</button>
+    </div>
   </nav>
 
   <main>
@@ -390,9 +392,9 @@
         <div class="table-wrap"><table id="slice-table"></table></div>
       </div>
       <div class="panel">
-        <h2>Rosetta text</h2>
+        <h2 id="rosetta-heading">Rosetta text</h2>
         <p class="muted">The Rosetta control sends this text as 16-tone FSK, one 4-bit symbol per time step, with no compression or scrambling. Paste your own text to try it. It stays in this browser.</p>
-        <textarea id="rosetta-text" rows="8" spellcheck="false"></textarea>
+        <textarea id="rosetta-text" rows="8" spellcheck="false" aria-labelledby="rosetta-heading" aria-describedby="rosetta-status"></textarea>
         <div class="buttons">
           <button id="rosetta-apply" type="button">Use this text</button>
           <button id="rosetta-reset" type="button">Reset to default</button>

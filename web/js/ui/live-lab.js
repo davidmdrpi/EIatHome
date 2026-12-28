@@ -8,7 +8,7 @@ import { describeSample, pickSample, pointingId, sampleDetail, sampleLines, samp
 import { C, FAMILIES, familyById, makeSnippet, normalise, shuffleFrames, T } from '../signals.js';
 import { forWorkers } from '../slices.js';
 import { centralWindow } from '../trackb-splits.js';
-import { $, element, fillTable, makeRow, state, store } from './common.js';
+import { $, element, fillTable, makeRow, scrollable, state, store } from './common.js';
 import { dataSource, showUsing, targetForFamily, viewports } from './observatory.js';
 import { analyzeId, analyzeTokens, startTokenModel } from './track-b.js';
 import { engine, setRunning, startEngine } from './workers.js';
@@ -299,6 +299,7 @@ export function renderProbe() {
     );
     const wrap = element('div', undefined, 'table-wrap');
     wrap.append(table);
+    scrollable(wrap);
     parts.push(wrap);
   }
   box.replaceChildren(...parts);

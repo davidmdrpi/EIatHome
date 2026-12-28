@@ -2,7 +2,7 @@
 // units) cut out of Breakthrough Listen files by tools/extract_slices.py. A manifest
 // (index.json) describes each little-endian float32 .bin file.
 
-import { REAL_FAMILIES, T } from './signals.js';
+import { MIN_SLICE_WIDTH, REAL_FAMILIES, T } from './signals.js';
 import { specSlices } from './workunits.js';
 
 export const MANIFEST_URL = 'data/slices/index.json';
@@ -24,6 +24,7 @@ export async function parseSlice(entry, buffer) {
   const [rows, width] = entry.shape;
   if (entry.dtype !== 'float32-le') throw new Error(`${entry.id}: unsupported dtype ${entry.dtype}`);
   if (rows !== T) throw new Error(`${entry.id}: needs ${T} time steps, has ${rows}`);
+  if (!Number.isInteger(width) || width < MIN_SLICE_WIDTH) throw new Error(`${entry.id}: needs at least ${MIN_SLICE_WIDTH} channels, has ${width}`);
   if (buffer.byteLength !== rows * width * 4) throw new Error(`${entry.id}: file size doesn't match its shape`);
   const sha256 = await sha256Hex(buffer);
   if (entry.sha256 != null && String(entry.sha256).toLowerCase() !== sha256) {
@@ -32,6 +33,7 @@ export async function parseSlice(entry, buffer) {
   const view = new DataView(buffer);
   const data = new Float32Array(rows * width);
   for (let i = 0; i < data.length; i++) data[i] = view.getFloat32(i * 4, true);
+  if (!data.every(Number.isFinite)) throw new Error(`${entry.id}: holds values that aren't finite numbers`);
   const source = entry.source ?? {};
   return {
     id: entry.id,

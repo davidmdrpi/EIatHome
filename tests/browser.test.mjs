@@ -1,7 +1,7 @@
 // End-to-end checks in headless Chromium: the Live Lab served as a static site.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { extname, join, normalize } from 'node:path';
@@ -165,6 +165,24 @@ test('both token models find the structure in Rosetta text but not in shuffled t
 
 const waitForPublished = (page) =>
   page.waitForFunction(() => /loaded from this site/.test(document.getElementById('slice-status').textContent), null, { timeout: 30000 });
+
+test('no tab has an accessibility problem axe-core can find, in either theme, on a desktop or a phone', async () => {
+  const axe = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+  const check = async (colorScheme, viewport) => {
+    const page = await browser.newPage({ colorScheme, viewport });
+    await page.goto(base);
+    await waitForPublished(page);
+    await page.evaluate(axe);
+    for (const tab of ['lab', 'units', 'recovery', 'contributions', 'data', 'about']) {
+      await page.click(`.tabs button[data-tab="${tab}"]`);
+      await page.waitForTimeout(500); // for what the tab loads or draws when it's first shown
+      const { violations } = await page.evaluate(() => axe.run(document, { resultTypes: ['violations'] }));
+      assert.deepEqual(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), [], `${tab}, ${colorScheme}, ${viewport.width} px`);
+    }
+    await page.close();
+  };
+  await Promise.all([check('light', { width: 1280, height: 900 }), check('dark', { width: 390, height: 844 })]);
+});
 
 test('the published slices load at startup, and the gains table says whether each real family was held out', async () => {
   const published = await publishedSlices();
@@ -525,6 +543,30 @@ test('reordering the manifest (and renaming its files) changes neither inputs no
   assert.ok(cards[0].inputs.slices.dataset_id);
   assert.deepEqual(cards[1].inputs.slices, cards[0].inputs.slices);
   assert.deepEqual(cards[1].metrics, cards[0].metrics);
+});
+
+test('slices and texts too small to use are refused with a reason, and change nothing', async () => {
+  const { page, errors } = await openLab();
+  await waitForPublished(page);
+  await page.click('.tabs button[data-tab="data"]');
+  const narrow = writeSliceFolder([{ meta: { id: 'narrow' }, bytes: lineSlice(2.4) }]);
+  const manifest = JSON.parse(await readFile(narrow[0], 'utf8'));
+  manifest.slices[0].shape = [16, 64];
+  await writeFile(narrow[0], JSON.stringify(manifest));
+  await page.setInputFiles('#slice-files', narrow);
+  await page.waitForFunction(() => /narrow: needs at least 76 channels, has 64/.test(document.getElementById('slice-status').textContent), null, { timeout: 10000 });
+
+  for (const short of ['', 'Too short to split in two']) {
+    await page.fill('#rosetta-text', short);
+    await page.click('#rosetta-apply');
+    assert.match(await page.textContent('#rosetta-status'), /too short, so nothing changed\. It needs at least 27 characters/);
+  }
+  assert.equal(await page.evaluate(() => localStorage.getItem('eiathome.rosettaText')), null);
+  await page.fill('#rosetta-text', 'Just enough letters for two.');
+  await page.click('#rosetta-apply');
+  assert.match(await page.textContent('#rosetta-status'), /^Using your text: 56 symbols\./);
+  assert.deepEqual(errors, []);
+  await page.close();
 });
 
 test('work units evaluate the frozen corpus, whatever custom text is set', async () => {

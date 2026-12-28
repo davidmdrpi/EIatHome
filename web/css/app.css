@@ -15,7 +15,8 @@
   --series-2: #eb6834;
   --series-3: #1baf7a;
   --series-4: #f2a600;
-  --accent: #2a78d6;
+  /* Text and buttons: at least 4.5:1 against every surface, unlike the chart blue. */
+  --accent: #1f63b5;
   --accent-ink: #ffffff;
   --critical: #d03b3b;
   /* sequential (magnitude): one hue, near-surface for low values */
@@ -48,8 +49,8 @@
     --series-2: #d95926;
     --series-3: #199e70;
     --series-4: #d28e05;
-    --accent: #3987e5;
-    --accent-ink: #ffffff;
+    --accent: #5d9fee;
+    --accent-ink: #0b0b0b;
     --critical: #e66767;
     --seq-0: #0d366b;
     --seq-1: #184f95;
@@ -79,8 +80,8 @@
   --series-2: #d95926;
   --series-3: #199e70;
   --series-4: #d28e05;
-  --accent: #3987e5;
-  --accent-ink: #ffffff;
+  --accent: #5d9fee;
+  --accent-ink: #0b0b0b;
   --critical: #e66767;
   --seq-0: #0d366b;
   --seq-1: #184f95;
@@ -439,6 +440,10 @@ button.ghost {
 
 .table-wrap {
   overflow-x: auto;
+}
+
+.table-wrap:focus-visible {
+  outline: 2px solid var(--accent);
 }
 
 table {
