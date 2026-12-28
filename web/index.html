@@ -208,7 +208,7 @@
           <a id="wu-submit" class="button" target="_blank" rel="noopener">Submit as a GitHub issue</a>
         </div>
         <textarea id="wu-submit-text" rows="4" readonly spellcheck="false" aria-label="Result card to paste into the GitHub issue" hidden></textarea>
-        <p class="muted small">Submitting opens a GitHub issue with the card filled in, for you to review before posting, and copies the card to your clipboard. If a card is too long to fill in, paste it into the issue’s empty json block. It needs a GitHub account. The card contains only the unit, its settings, the compute backend, the slices it used and the metrics.</p>
+        <p class="muted small">Submitting opens a GitHub issue with the card filled in, for you to review before posting, and copies the card to your clipboard. If a card is too long to fill in, paste it into the issue’s empty json block. It needs a GitHub account. The card holds the unit, its settings, the compute backend, the slices it used, the metrics, when the run started and how long it took. Your GitHub username is published with it.</p>
       </div>
 
       <div class="panel">
@@ -266,7 +266,7 @@
 
       <div class="panel">
         <h2>Community results</h2>
-        <p class="muted small">Result cards submitted as GitHub issues are checked against their spec automatically and collected here. Track A units are also run again by the check, and recorded only if every metric is within 0.02 of that run. A unit counts as <b>replicated</b> when runs from at least two volunteers, and more than half of all who ran it, agree within 0.02 on every metric. Merge units take too long to run again, so a merge card is a claim until someone else replicates it.</p>
+        <p class="muted small">Result cards submitted as GitHub issues are collected here. An automatic check first compares each card with its spec, then runs the unit again, and records the card only if every metric matches: that’s what <b>confirms</b> a result. The number of volunteers shows who took part and adds nothing to that, because anyone could copy a card. A unit nobody has run yet adds a new result.</p>
         <p id="community-status" class="status" role="status"></p>
         <div id="community-tables" hidden>
           <h3>Units</h3>
@@ -311,7 +311,7 @@
           <a id="rc-submit" class="button" target="_blank" rel="noopener">Submit as a GitHub issue</a>
         </div>
         <textarea id="rc-submit-text" rows="4" readonly spellcheck="false" aria-label="Result card to paste into the GitHub issue" hidden></textarea>
-        <p class="muted small">Submitting opens a GitHub issue with the card filled in, for you to review before posting, and copies the card to your clipboard. It needs a GitHub account. The card holds only the unit, its settings and the counts. When it’s submitted, the unit is recomputed and recorded only if the counts match.</p>
+        <p class="muted small">Submitting opens a GitHub issue with the card filled in, for you to review before posting, and copies the card to your clipboard. It needs a GitHub account. The card holds the unit, its settings, the counts, when the run started and how long it took. Your GitHub username is published with it. When it’s submitted, the unit is recomputed and recorded only if the counts match.</p>
       </div>
 
       <div class="panel">
@@ -336,7 +336,7 @@
     <section id="tab-contributions" class="tab" role="tabpanel" hidden>
       <div class="panel">
         <h2>Where every contribution stands</h2>
-        <p>A contribution counts only after independent checks. It is <b>submitted</b>, <b>validated</b> against its spec, <b>replicated</b> by a second, independent run, and last <b>evaluated for merge</b> or, for a result card, counted. Each entry below shows every stage, what decides it, and the numbers it was decided on. They’re read from the records themselves: this browser’s cards from this browser, recorded cards from <a href="data/community_results.json">the community results</a>, and the checkpoint pilot from <a href="data/pilot_status.json">its status</a>, made from the pilot’s ledger.</p>
+        <p>A contribution counts only after independent checks. It is <b>submitted</b>, <b>validated</b> against its spec, <b>confirmed</b> by the check’s own run of it (for a checkpoint, <b>replicated</b> by the coordinator’s), and last <b>evaluated for merge</b> or, for a result card, counted. Each entry below shows every stage, what decides it, and the numbers it was decided on. They’re read from the records themselves: this browser’s cards from this browser, recorded cards from <a href="data/community_results.json">the community results</a>, and the checkpoint pilot from <a href="data/pilot_status.json">its status</a>, made from the pilot’s ledger.</p>
         <p class="muted small">Result cards (Track A work units, merge units and recovery units) carry measurements, never weights, so nothing merges them into a model: their last stage is being counted in the community results. Checkpoint contributions to the pilot carry weights, and their last stage is the merge.</p>
         <p id="ct-status" class="status" role="status" aria-live="polite">Loading the records…</p>
       </div>
@@ -344,7 +344,7 @@
       <div class="panel">
         <h2>What would help next</h2>
         <ol id="ct-next" class="next-steps"></ol>
-        <p id="ct-next-empty" class="muted small" hidden>Nothing is waiting: every recorded unit is replicated, every open pilot shard has a contribution, and every card in this browser is submitted.</p>
+        <p id="ct-next-empty" class="muted small" hidden>Nothing is waiting: there are enough recovery units for now, every open pilot shard has a contribution, and every card in this browser is submitted.</p>
       </div>
 
       <div class="panel" id="ct-pilot-panel">
@@ -418,7 +418,7 @@
         <ul>
           <li>Voyager is a positive control, not a candidate: we know exactly what it is. The off-source scans are its negative control.</li>
           <li>Synthetic signals are simple. Real signals differ, and that difference is worth investigating before concluding anything.</li>
-          <li>Different compute backends give slightly different numbers. Replication compares results within a tolerance.</li>
+          <li>Different compute backends give slightly different numbers. The check on submitted cards compares results within a tolerance.</li>
         </ul>
         <h3>Privacy</h3>
         <p>No analytics, no accounts, no uploads. The page only fetches its own files. Results leave your browser only if you download or submit them yourself.</p>

@@ -1,7 +1,6 @@
 // The Contributions tab: where every recorded or kept contribution stands, and what would help next
 // (js/lifecycle.js has the stages).
 
-import { AGREEMENT_TOLERANCE } from '../community.js';
 import { tally } from '../contributions.js';
 import { cardLifecycle, communityIndex, nextSteps, openShards, pilotLifecycle, pilotStatusProblems, roundShards, roundText, sortLifecycles, STATE_LABELS } from '../lifecycle.js';
 import { fmt } from '../plots.js';
@@ -140,8 +139,6 @@ function renderPilotContributions(pilot) {
     : [element('p', `No merge yet: round ${open.round} needs eligible contributions from at least ${rules.min_volunteers} volunteers.`, 'muted')]));
 }
 
-const UNIT_STATUS = { single: 'Not replicated yet', disagree: 'Runs disagree', replicated: 'Replicated' };
-
 function renderRecordedUnits(index) {
   $('ct-cards-rejected').href = `${REPO}/issues?q=${encodeURIComponent('label:work-unit-rejected')}`;
   if (!index) {
@@ -149,22 +146,17 @@ function renderRecordedUnits(index) {
     $('ct-units').replaceChildren();
     return;
   }
-  const order = { single: 0, disagree: 1, replicated: 2 };
-  const units = [...index.units.values()].sort((a, b) => order[a.status] - order[b.status] || a.spec.localeCompare(b.spec) || a.unit - b.unit);
-  const counts = Object.fromEntries(Object.keys(order).map((k) => [k, units.filter((u) => u.status === k).length]));
+  const units = [...index.units.values()].sort((a, b) => a.confirmed - b.confirmed || a.spec.localeCompare(b.spec) || a.unit - b.unit);
+  const confirmed = units.filter((u) => u.confirmed).length;
   $('ct-units-summary').textContent = units.length || index.recovery.length
-    ? `${plural(units.length, 'unit')} with recorded runs: ${counts.single} not replicated yet, ${counts.disagree} disagreeing, ${counts.replicated} replicated, listed in that order. ` +
+    ? `${plural(units.length, 'unit')} recorded, ${confirmed} confirmed by the check’s own run. ` +
       `Plus ${plural(index.recovery.length, 'recovery unit')}, each recomputed exactly on the published windows when it was recorded and combined on the Recovery tab.`
     : 'No result cards are recorded yet. Run a unit on the Work units or Recovery tab and submit its card to be the first.';
-  fillTable($('ct-units'), ['Unit', 'Data', 'Volunteers', 'Status', 'What decides it', 'Issues'], []);
+  fillTable($('ct-units'), ['Unit', 'Data', 'Confirmed by the check’s own run', 'Volunteers who ran it', 'Issues'], []);
   $('ct-units').tBodies[0].append(...units.map((u) => {
-    const criterion = u.status === 'single'
-      ? `Needs a different volunteer’s run within ${AGREEMENT_TOLERANCE} on all ${u.metrics} metrics`
-      : u.status === 'replicated'
-        ? `${u.outliers.length ? `${u.agreeing.length} of ${u.volunteers.length} agree` : 'Agree'} within ${AGREEMENT_TOLERANCE} on all ${u.metrics} metrics (largest difference ${fmt(u.spread, 4)})`
-        : `Apart by more than ${AGREEMENT_TOLERANCE} on ${u.over.length} of ${u.metrics} metrics: ${u.over.slice(0, 3).map((w) => `${w.metric} ${Number.isFinite(w.spread) ? fmt(w.spread, 3) : 'missing'}`).join(', ')}`;
-    const tr = makeRow([`${u.spec} #${u.unit}`, u.dataset_id ? `slices ${u.dataset_id.slice(0, 8)}` : 'synthetic only', u.volunteers.length, UNIT_STATUS[u.status], criterion]);
-    tr.dataset.status = u.status;
+    const check = u.confirmed ? `Yes: all ${u.metrics} metrics match (largest difference ${fmt(u.apart, 4)})` : 'Not yet: recorded before the check ran such units again';
+    const tr = makeRow([`${u.spec} #${u.unit}`, u.dataset_id ? `slices ${u.dataset_id.slice(0, 8)}` : 'synthetic only', check, u.volunteers.length]);
+    tr.dataset.confirmed = u.confirmed;
     const issues = document.createElement('td');
     u.issues.filter(Number.isInteger).forEach((n, i) => issues.append(...(i ? [', '] : []), issueAnchor(n)));
     tr.append(issues);
@@ -176,7 +168,7 @@ function renderBrowserCards(index) {
   const groups = ['lab', 'merge', 'recovery'].filter((kind) => keptCards(kind).length);
   const total = groups.reduce((n, kind) => n + keptCards(kind).length, 0);
   $('ct-cards-summary').textContent = total
-    ? `${plural(total, 'card')} kept here, the ones that need something first: not submitted, then waiting to be recorded, then recorded but not replicated, then disagreeing; complete ones last.${index ? '' : ' Their recorded stages appear once the community results load.'}`
+    ? `${plural(total, 'card')} kept here, the ones that need something first: not submitted, then waiting to be recorded; complete ones last.${index ? '' : ' Their recorded stages appear once the community results load.'}`
     : 'No result cards in this browser yet. Run a unit on the Work units or Recovery tab.';
   $('ct-cards').replaceChildren(...groups.map((kind) => {
     const lives = sortLifecycles(keptCards(kind).map((card) => cardLifecycle(card, { marks: contributions.marks, index: index ?? communityIndex([]) })));

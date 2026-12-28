@@ -35,7 +35,7 @@ const post = (msg, transfer) => self.postMessage(msg, transfer);
 
 // Adam as every backend must run it. Left out, epsilon is the backend's own default, and TF.js's
 // WebGL backend reports 16-bit precision even with 32-bit textures: 1e-4 there against 1e-7
-// elsewhere, which moved WebGL's metrics by up to 0.04, past what replication allows.
+// elsewhere, which moved WebGL's metrics by up to 0.04, past what the check on submitted cards allows.
 const adam = (learningRate) => tf.train.adam(learningRate, 0.9, 0.999, 1e-7);
 const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
 

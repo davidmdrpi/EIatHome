@@ -348,14 +348,15 @@ off-source slices joined the dataset. Version 3 also listed each slice's family,
 start time. The `dataset_id` already commits to all of them, and with a second observing session
 published (21 slices), that list pushed cards past GitHub's link limit. Version 4 keeps the ids.
 
-Runs of a unit are compared for replication only when they used the same `dataset_id`.
+Runs of a unit are grouped only when they used the same `dataset_id`.
 
 Every run puts the loaded slices in one canonical order (by content hash, then id) before
 sampling, and the `dataset_id` uses the same order. Reordering a manifest, or renaming its
 files, therefore changes neither the inputs nor the results.
 
-The card contains nothing about the volunteer or their machine beyond the backend name.
-Volunteers download it or submit it as a pre-filled GitHub issue.
+About the volunteer's machine, the card holds the backend's name, when the run started and how long it
+took. Volunteers download it or submit it as a pre-filled GitHub issue, and their GitHub username is
+published with it.
 
 **Training on real data in the Live Lab:** when the Live Lab trains on a real family (Voyager
 or off-source), it evaluates that family on observing sessions it didn't train on (about 30% of
@@ -381,17 +382,23 @@ and other browsers aren't measured yet. This needs Adam's epsilon set to 1e-7 ex
 out, TensorFlow.js used 1e-4 on WebGL, which moved some metrics by up to 0.044 (app versions
 before 0.5.0).
 
-**Trust:** a submitted card is a claim until it's checked.
+**Trust:** a submitted card is a claim until the check runs its unit again. That run is what
+**confirms** a result, for every kind of card.
 
-- **Track A cards** are recomputed. The Action runs the unit again (`tools/track_a_unit.mjs`: the
-  Live Lab's own engine in Node, 10 to 25 seconds) and records the card only if every metric is
-  within 0.02 of that run, together with the largest difference.
-- **Merge cards** aren't recomputed yet (a v1 unit takes about 50 seconds in Node). Only their
-  form, and the numbers that follow from the spec, are checked. Replication by an independent
-  volunteer, on the same spec and unit, is what confirms them.
-- **What this doesn't show:** that a volunteer ran the unit. A card copied from someone else's, or
-  from the recomputation tool, is as correct as an honest one. It can't change a result, but it
-  does count as a run.
+- **Track A and merge cards:** the Action runs the unit with the Live Lab's own engine in Node
+  (`tools/run_unit.mjs`, 10 to 25 seconds for Track A and about 50 for a merge unit). It records the
+  card only if every metric matches, together with the largest difference.
+- **How close is a match:** within 0.02, or 2% if that's larger. Scores above 5 get 10%. That's worse
+  than guessing among a merge unit's 33 tokens (5.04 bits), so the merge has broken the model, and how
+  badly depends on the last digits. On three merge units (85 metrics each), WebGL came within 3.8% of
+  WebAssembly above 5 bits, and within 0.5% below.
+- **Recovery cards** must match exactly.
+- **What this doesn't show:** that a volunteer ran the unit. A card copied from someone else's, or from
+  the tool, is as correct as an honest one. So the number of volunteers is shown apart, as who took
+  part, and never makes a result more certain. A copy can't change a result, and each unit counts once.
+
+Until app version 0.8.0, merge cards were checked only for form, and two volunteers' cards that agreed
+made a unit "replicated". A copied card could do that too, so the label is gone.
 
 **Collection:** "Submit as a GitHub issue" opens an issue with the card in its body, as compact
 JSON, and copies the card to the clipboard. GitHub refuses URLs longer than about 8 KB, so a
@@ -405,15 +412,13 @@ for the volunteer to paste it into. A GitHub Action
 - the parameter count must be the unit's;
 - every metric must be a number its definition allows: at most 1 for a prediction gain or an R²,
   at least 0 for a loss, an error or a spread;
-- the card can't hold a field the spec doesn't define, since cards are published as submitted.
+- the card can't hold a field the spec doesn't define, since cards are published as submitted;
+- it can't have started more than a day after its issue was opened.
 
 The Action rejects duplicates: the same issue, an identical card, or the same volunteer
-re-submitting the same unit. It appends a valid card to `web/data/community_results.json` and
-redeploys the Live Lab. The Work units tab shows each unit's status. Each volunteer's first run of a
-unit is the one compared. A unit is **replicated** when at least two of those runs, and more than
-half of them, agree with each other within 0.02 on every metric. So one run that disagrees can't
-undo a replicated unit: it's shown as left out, and doesn't count in that volunteer's tally. When
-there's no such majority, the unit is marked **runs disagree**.
+re-submitting the same unit. Then it runs the unit again. It appends a card that matches to
+`web/data/community_results.json` and redeploys the Live Lab. The Work units tab shows, for each unit,
+whether the check's own run confirms it and how many volunteers ran it.
 
 **`recovery/v1`** (`web/js/recovery.js`, issue #13) measures which weak signals two standard
 detectors find at a fixed false-alarm rate. It replaced `recovery/v0`, whose de-Doppler search
@@ -438,7 +443,7 @@ work unit:
 
 The arithmetic is plain float64 in a fixed order, so a unit's counts are identical everywhere.
 Ingestion reruns the unit and records the card only if its counts match, so recovery cards are
-checked by recomputation, not replication. v0 cards are still accepted and recomputed under
+checked by recomputation too. v0 cards are still accepted and recomputed under
 v0. The Recovery tab adds up recorded v1 units, one card per unit number, and leaves v0 cards
 out. A unit number deals the same signals under both specs. `tracks/recovery/browser.py` ports the unit to Python, and its tests check that
 both implementations give the same signals, scores and counts.
@@ -478,10 +483,10 @@ the largest 20% of entries keeps all of DARE's 10%. Each set's card records the 
 keep without merging (its best on validation), so a merge can be compared with it.
 
 Ingestion checks a card's form against the spec. A card may name no inputs besides the pinned
-corpus and anchor, so it can't join another replication group. Ingestion recomputes what follows
+corpus and anchor, so it can't pass for another unit. Ingestion first recomputes what follows
 from the spec alone: each DARE payload's size and the share DARE keeps (the masks depend only
-on the seeds), per set in v1, and the unigram baseline. The rest comes from training, so like `track-a/v0` it's
-replicated by other volunteers, not recomputed. Results are in
+on the seeds), per set in v1, and the unigram baseline. The rest comes from training, so the unit is
+then run again, like a `track-a/v0` unit. Results are in
 [MERGE_RESULTS.md](../tracks/llm/MERGE_RESULTS.md).
 
 ### 9.2 BOINC work units (later, if needed)

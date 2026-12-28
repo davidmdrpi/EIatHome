@@ -87,7 +87,7 @@ async function setup() {
   };
   const ingest = (...args) => {
     const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: REPO, FAKE_GH_STATE: statePath,
-                  EIATHOME_TRACK_A: join(ROOT, 'tests', 'fake_track_a_unit.mjs') };
+                  EIATHOME_RUN_UNIT: join(ROOT, 'tests', 'fake_run_unit.mjs') };
     return spawnSync(process.execPath, [join(ROOT, 'tools', 'ingest_issues.mjs'), ...args], { cwd: work, env, encoding: 'utf8' });
   };
   const recorded = () => JSON.parse(git(origin, 'show', 'main:web/data/community_results.json')).results.map((r) => r.issue);
@@ -188,7 +188,7 @@ test('a card saved before a later step failed is still published and announced b
     for (const [n, unit] of [[20, 4], [21, 5]]) {
       assert.deepEqual([s.issues[n].state, s.issues[n].labels], ['closed', ['work-unit-recorded']]);
       assert.equal(commentsOn(n).length, 1);
-      assert.match(commentsOn(n)[0][1], new RegExp(`Unit ${unit} .* is recorded[\\s\\S]*1 run\\(s\\) from 1 volunteer`));
+      assert.match(commentsOn(n)[0][1], new RegExp(`Unit ${unit} .* is recorded[\\s\\S]*You're the first to run this unit`));
     }
     assert.deepEqual(t.recorded(), [20, 21], 'nothing is stored twice');
   } finally {

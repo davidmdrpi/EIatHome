@@ -9,19 +9,20 @@ on ordinary computers, much of it in a browser tab.
 
 ## Run a work unit
 
-**What the project needs most is a second person's result.** A run is confirmed only when another
-volunteer's run of the same unit agrees, and none has been yet. It takes under a minute in your
-browser, with nothing to install.
+**What the project needs most is other people's results.** The three recorded so far are all its
+author's. A recovery unit takes a few seconds in your browser, with nothing to install. It hides weak
+synthetic signals in real telescope noise and measures which ones two standard detectors find.
 
-1. Open the Live Lab's **[Work units tab](https://davidmdrpi.github.io/EIatHome/#units)**.
-2. Enter unit number **5548** or **9665**, which are waiting for a second run, and press **Run work
-   unit**. (The [Contributions tab](https://davidmdrpi.github.io/EIatHome/#contributions) has the
-   current list.)
+1. Open the Live Lab's **[Recovery tab](https://davidmdrpi.github.io/EIatHome/#recovery)**.
+2. Press **Random unit**, then **Run recovery unit**. Every unit number hides different signals, so
+   nearly every random one is new. Six units together are enough to know each detection rate to
+   within about 10 points.
 3. Press **Submit as a GitHub issue** and post the issue it opens. You need a GitHub account.
 
-A check runs the unit again, records your result and replies on the issue, usually within a few
-minutes. Nothing leaves your browser unless you submit it, and a result card says nothing about you
-or your computer ([more on safety](docs/background.md#safety-for-volunteers)).
+A check runs the unit again, records your result only if it matches, and replies on the issue,
+usually within a few minutes. Nothing leaves your browser unless you submit it. A submitted card is
+public, with your GitHub username, and says when the run started and how long it took
+([more on safety](docs/background.md#safety-for-volunteers)).
 
 ## What it has found so far
 

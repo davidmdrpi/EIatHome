@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { MERGES_V1, MERGE_TARGETS, MERGE_V1_TARGETS, armConfig, expectedSummary, mergeCard, mergeCardV1, mergeConfig, mergeConfigV1 } from '../web/js/merge.js';
 import { canonicalOrder, parseSlice } from '../web/js/slices.js';
 
 export const ROWS = 16;
@@ -99,4 +100,42 @@ export async function makeCard(unit, { backend = 'wasm', shift = 0, started = '2
       drift_probe: { r2_synthetic: 0.76 + shift, mae_hz_per_s_synthetic: 0.12, untrained_r2_synthetic: 0.2, untrained_mae_hz_per_s_synthetic: 0.3 },
     },
   };
+}
+
+// A trackb-merge/v0 card as the engine makes it, with plausible synthetic scores.
+export function makeMergeCard(unit, { shift = 0, started = '2026-10-31T00:00:00.000Z' } = {}) {
+  const expected = expectedSummary(mergeConfig(unit));
+  const seeds = [2.31, 2.33, 2.3, 2.32].map((test, i) => ({ test: test + shift, validation: 1.98 + i / 100 + shift, bestEpoch: 15 + i }));
+  const merge = (test) => ({ test: test + shift, validation: test - 0.3 + shift });
+  const results = {
+    targets: MERGE_TARGETS,
+    theta0: 5.7149,
+    unigram: expected.unigram,
+    seeds,
+    merges: { average: merge(2.3), dare_average: merge(3.8), ties: merge(3.6), dare_ties: merge(55.2) },
+    stats: { payloadBytes: expected.payloadBytes, sparsity: { dare_kept: expected.dareKept, average: 0.94, dare_average: 0.31, ties: 0.26, dare_ties: 0.31 }, signs: { agree: 0.87, ties_conflicts: 0.0002, cosine: 0.96 } },
+  };
+  return mergeCard(unit, results, { backend: 'wasm', tfjs: '4.22.0', seconds: 19.6, started });
+}
+
+// A trackb-merge/v1 card as the engine makes it, with plausible synthetic scores.
+export function makeMergeCardV1(unit, { shift = 0, started = '2026-10-31T00:00:00.000Z' } = {}) {
+  const config = mergeConfigV1(unit);
+  const arm = (name, base) => {
+    const expected = expectedSummary(armConfig(config, name));
+    const merges = { average: base - 0.04, dare_average: 3.9, ties: 2.8, dare_ties: 42, dare_ties_all: 3.88 };
+    return {
+      workers: [0, 1, 2, 3].map((i) => ({ test: base + i / 50 + shift, validation: base - 0.4 + i / 100 + shift, bestEpoch: 10 + i })),
+      merges: Object.fromEntries(MERGES_V1.map((m) => [m, { test: merges[m] + shift, validation: merges[m] - 0.3 + shift }])),
+      stats: { payloadBytes: expected.payloadBytes, sparsity: { dare_kept: expected.dareKept, average: 0.94, dare_average: 0.32, ties: 0.4, dare_ties: 0.32, dare_ties_all: 0.32 }, signs: { agree: 0.6, ties_conflicts: 0.01, cosine: 0.69 } },
+    };
+  };
+  const results = {
+    targets: MERGE_V1_TARGETS,
+    theta0: 5.7149,
+    unigram: expectedSummary(armConfig(config, 'seeds')).unigram,
+    warm: { test: 2.7072, validation: 2.4244, bestEpoch: 3 },
+    arms: { seeds: arm('seeds', 2.3), shards: arm('shards', 2.5), warm_shards: arm('warm_shards', 2.51) },
+  };
+  return mergeCardV1(unit, results, { backend: 'wasm', tfjs: '4.22.0', seconds: 53.2, started });
 }

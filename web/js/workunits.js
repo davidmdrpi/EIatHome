@@ -1,9 +1,9 @@
 // Work-unit definitions. A work unit is fully determined by its spec and number, so anyone can
-// re-run any unit and compare results: that's how replication works without a central server.
+// re-run any unit and compare results. That's how the automatic check confirms a submitted card.
 
 import { ROSETTA_TEXT } from './signals.js';
 
-export const APP_VERSION = '0.7.2';
+export const APP_VERSION = '0.8.0';
 export const RESULT_CARD_VERSION = 4;
 export const SPEC = 'track-a/v0';
 const HIDDEN_GRID = [16, 32, 64];

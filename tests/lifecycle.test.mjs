@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { AGREEMENT_TOLERANCE, spreads } from '../web/js/community.js';
+import { spreads } from '../web/js/community.js';
 import { cardKey } from '../web/js/contributions.js';
 import {
   cardKind, cardLifecycle, communityIndex, nextSteps, openShards, pilotLifecycle, pilotStatusProblems, roundShards, roundText,
@@ -17,6 +17,8 @@ import { makeCard } from './fixtures.mjs';
 const fixture = () => JSON.parse(readFileSync(new URL('./fixtures/pilot_status.json', import.meta.url), 'utf8'));
 const published = () => JSON.parse(readFileSync(new URL('../web/data/pilot_status.json', import.meta.url), 'utf8'));
 const record = (issue, by, card) => ({ issue, submitted_by: by, submitted_at: '2026-11-01T00:00:00Z', card_sha256: String(issue), card });
+// An entry the check's own run confirmed, apart by at most `apart`.
+const confirmed = (issue, by, card, apart = 0) => ({ ...record(issue, by, card), recomputed_within: apart });
 const states = (life) => Object.fromEntries(life.stages.map((s) => [s.id, s.state]));
 const text = (life, id) => life.stages.find((s) => s.id === id).text;
 
@@ -25,12 +27,13 @@ test('a card made here moves from computed to submitted as the browser and the r
   const index = communityIndex([]);
   const fresh = cardLifecycle(card, { index });
   assert.equal(fresh.kind, 'lab');
-  assert.deepEqual(states(fresh), { computed: 'done', submitted: 'current', validated: 'pending', replicated: 'pending', counted: 'pending' });
+  assert.deepEqual(states(fresh), { computed: 'done', submitted: 'current', validated: 'pending', confirmed: 'pending', counted: 'pending' });
   assert.match(text(fresh, 'computed'), /^Unit 4 of track-a\/v0 ran in this browser on 2026-10-26 \(wasm, 20 s\)\.$/);
   assert.match(text(fresh, 'submitted'), /^Not yet: Submit opens a GitHub issue/);
   // The criteria the automatic check applies, before it has.
-  assert.match(text(fresh, 'validated'), /only if its settings are unit 4’s in track-a\/v0 \(hidden size \d+\), its inputs the pinned Rosetta corpus, and the check’s own run of the unit gives every metric to within 0\.02\.$/);
-  assert.match(text(fresh, 'replicated'), new RegExp(`a different volunteer’s run of unit 4 on the same data agrees within ${AGREEMENT_TOLERANCE} on every metric \\(\\d+ metrics here\\), and more than half of its volunteers’ runs agree\\.$`));
+  assert.match(text(fresh, 'validated'), /only if its settings are unit 4’s in track-a\/v0 \(hidden size \d+\), its inputs the pinned Rosetta corpus\.$/);
+  assert.match(text(fresh, 'confirmed'), /^The check runs the unit again, and records it only if all \d+ metrics match its own to within 0\.02 or 2%, .+\.$/);
+  assert.match(text(fresh, 'counted'), /counts once in the community results, however many volunteers run it\.$/);
   assert.equal(fresh.stage, 'submitted');
 
   const saved = cardLifecycle(card, { index, marks: { [cardKey(card)]: { saved: '2026-11-02T00:00:00Z' } } });
@@ -40,40 +43,27 @@ test('a card made here moves from computed to submitted as the browser and the r
   assert.match(text(opened, 'submitted'), /^Opened as a GitHub issue on 2026-11-03: it’s submitted once you post that issue\..*work-unit-rejected\.$/);
 });
 
-test('a recorded card is single, replicated or disagreeing as its unit’s volunteers’ runs are', async () => {
+test('a recorded card is confirmed by the check’s own run, not by a second volunteer’s', async () => {
   const mine = await makeCard(4);
-  const single = communityIndex([record(10, 'alice', mine)]);
-  let life = cardLifecycle(mine, { index: single });
-  assert.deepEqual(states(life), { computed: 'done', submitted: 'done', validated: 'done', replicated: 'current', counted: 'pending' });
+  let life = cardLifecycle(mine, { index: communityIndex([confirmed(10, 'alice', mine, 0.0123)]) });
+  assert.deepEqual(states(life), { computed: 'done', submitted: 'done', validated: 'done', confirmed: 'done', counted: 'done' });
+  assert.equal(life.state, 'done');
   assert.equal(text(life, 'submitted'), 'As issue #10, by alice.');
   assert.match(text(life, 'validated'), /^Recorded in the community results: its settings are unit 4’s/);
-  assert.match(text(life, 'replicated'), /^1 run from one volunteer so far: it counts as replicated once a different volunteer’s run of unit 4/);
+  assert.match(text(life, 'confirmed'), /^The check ran the unit again, and all \d+ metrics match its own to within 0\.02 or 2%, .+\. The largest difference is 0\.0123\.$/);
+  assert.match(text(life, 'counted'), /^Counts once in the community results\. alice was the first to run it, and nobody else has\.$/);
 
-  const agreeing = communityIndex([record(10, 'alice', mine), record(11, 'bob', await makeCard(4, { shift: 0.015, backend: 'webgl' }))]);
-  life = cardLifecycle(mine, { index: agreeing });
-  assert.deepEqual(states(life), { computed: 'done', submitted: 'done', validated: 'done', replicated: 'done', counted: 'done' });
-  assert.match(text(life, 'replicated'), /^2 volunteers’ runs agree within 0\.02 on all \d+ metrics \(largest difference 0\.0150\)\.$/);
-  assert.equal(life.state, 'done');
+  // Someone else's run adds a volunteer, and the unit still counts once.
+  const theirs = await makeCard(4, { shift: 0.015, backend: 'webgl' });
+  const both = communityIndex([confirmed(10, 'alice', mine), confirmed(11, 'bob', theirs, 0.015)]);
+  assert.match(text(cardLifecycle(mine, { index: both }), 'counted'), /alice was the first to run it, of 2 volunteers\.$/);
+  assert.match(text(cardLifecycle(theirs, { index: both }), 'counted'), /alice ran it first, of 2 volunteers\.$/);
 
-  const apart = communityIndex([record(10, 'alice', mine), record(11, 'bob', await makeCard(4, { shift: 0.05, backend: 'webgpu' }))]);
-  life = cardLifecycle(mine, { index: apart });
-  assert.equal(states(life).replicated, 'failed');
-  assert.equal(states(life).counted, 'failed');
-  assert.match(text(life, 'replicated'), /^2 volunteers’ runs differ by more than 0\.02 on \d+ of \d+ metrics: .+ \(apart by 0\.0500\).* That could be a backend difference \(wasm, webgpu\) or a bug\.$/);
-  // A majority decides: with a third volunteer agreeing with one side, the other is left out.
-  const theirs = await makeCard(4, { shift: 0.05, backend: 'webgpu' });
-  const majority = communityIndex([record(10, 'alice', mine), record(11, 'bob', theirs), record(12, 'carol', await makeCard(4, { shift: 0.01, started: '2026-10-27T00:00:00.000Z' }))]);
-  life = cardLifecycle(mine, { index: majority });
-  assert.equal(life.state, 'done');
-  assert.match(text(life, 'replicated'), /^2 of 3 volunteers’ runs, this one among them, agree within 0\.02 on all \d+ metrics \(largest difference 0\.0100\)\. The other run differs and isn’t counted\.$/);
-  assert.match(text(life, 'counted'), /each of its 2 volunteers’ tallies\.$/);
-  life = cardLifecycle(theirs, { index: majority });
-  assert.deepEqual([states(life).replicated, states(life).counted], ['failed', 'failed']);
-  assert.match(text(life, 'replicated'), /^2 volunteers’ runs replicate the unit, but this one differs from them by more than 0\.02 on \d+ of \d+ metrics: .+ \(apart by 0\.0500\)/);
-  assert.match(text(life, 'counted'), /not in this volunteer’s tally\.$/);
-  // Runs on another dataset are another group: they don't replicate this one.
-  const otherData = communityIndex([record(10, 'alice', mine), record(11, 'bob', await makeCard(4, { dataset: { datasetId: 'other', families: [] } }))]);
-  assert.equal(states(cardLifecycle(mine, { index: otherData })).replicated, 'current');
+  // Entries from before the check ran such units again aren't confirmed, whoever else submitted one.
+  const old = communityIndex([record(10, 'alice', mine), record(11, 'mallory', { ...mine, seconds: 21 })]);
+  life = cardLifecycle(mine, { index: old });
+  assert.deepEqual([states(life).confirmed, states(life).counted, life.state], ['current', 'pending', 'current']);
+  assert.match(text(life, 'confirmed'), /nothing has confirmed its numbers yet\.$/);
 });
 
 test('spreads name each metric’s widest gap, and a metric one run lacks', () => {
@@ -82,33 +72,28 @@ test('spreads name each metric’s widest gap, and a metric one run lacks', () =
   assert.deepEqual(spreads([a, b]), [{ metric: 'w', spread: Infinity }, { metric: 'x', spread: 0.5 }, { metric: 'y.z', spread: 0.009999999999999787 }]);
 });
 
-test('recovery units are recomputed and combined, and merge units replicated like Track A’s', () => {
+test('recovery units are recomputed and combined, and merge units confirmed like Track A’s', () => {
   const recovery = { spec: RECOVERY_SPEC, unit: 3, started: '2026-10-27T00:00:00.000Z', backend: 'cpu', seconds: 0.6, results: {} };
   assert.equal(cardKind(recovery), 'recovery');
   let life = cardLifecycle(recovery, { index: communityIndex([]) });
-  assert.deepEqual(life.stages.map((s) => s.name), ['Computed', 'Submitted', 'Validated', 'Recomputed', 'Combined']);
-  assert.match(text(life, 'validated'), /the check recomputes every injection and detection on the published windows: only a card whose counts match is recorded\.$/);
+  assert.deepEqual(life.stages.map((s) => s.name), ['Computed', 'Submitted', 'Validated', 'Confirmed', 'Combined']);
+  assert.match(text(life, 'confirmed'), /^The check runs the unit again on the published windows, and records it only if every count is the same\.$/);
   life = cardLifecycle(recovery, { index: communityIndex([record(20, 'alice', recovery)]) });
-  assert.deepEqual(states(life), { computed: 'done', submitted: 'done', validated: 'done', replicated: 'done', counted: 'done' });
+  assert.deepEqual(states(life), { computed: 'done', submitted: 'done', validated: 'done', confirmed: 'done', counted: 'done' });
   assert.match(text(life, 'counted'), /\(1 unit\) into the detection rates on the Recovery tab\.$/);
 
   const merge = { spec: MERGE_SPEC_V1, unit: 2, started: '2026-10-28T00:00:00.000Z', backend: 'wasm', seconds: 60, config: {}, metrics: { theta0: 4.1, unigram: 3.2 } };
   assert.equal(cardKind(merge), 'merge');
-  life = cardLifecycle(merge, { index: communityIndex([record(30, 'alice', merge)]) });
+  life = cardLifecycle(merge, { index: communityIndex([confirmed(30, 'alice', merge)]) });
   assert.match(text(life, 'validated'), /a kept worker that is the best on validation\.$/);
-  assert.match(text(life, 'replicated'), /on every metric \(2 metrics here\), and more than half of its volunteers’ runs agree\.$/);
+  assert.match(text(life, 'confirmed'), /and all 2 metrics match its own/);
 });
 
-test('this browser’s cards sort what needs doing first: unsubmitted, then unreplicated, then disagreeing', async () => {
-  const [unsent, single, replicated, disagree] = await Promise.all([1, 2, 3, 5].map((u) => makeCard(u)));
-  const index = communityIndex([
-    record(10, 'alice', single),
-    record(11, 'alice', replicated), record(12, 'bob', await makeCard(3, { shift: 0.01 })),
-    record(13, 'alice', disagree), record(14, 'bob', await makeCard(5, { shift: 0.3 })),
-  ]);
-  const sorted = sortLifecycles([replicated, disagree, single, unsent].map((card) => cardLifecycle(card, { index })));
-  assert.deepEqual(sorted.map((l) => l.card.unit), [1, 2, 5, 3]);
-  assert.deepEqual(sorted.map((l) => l.state), ['current', 'current', 'failed', 'done']);
+test('this browser’s cards sort what needs doing first: unsubmitted, then unconfirmed', async () => {
+  const [unsent, old, done] = await Promise.all([1, 2, 3].map((u) => makeCard(u)));
+  const index = communityIndex([record(10, 'alice', old), confirmed(11, 'alice', done)]);
+  const sorted = sortLifecycles([done, old, unsent].map((card) => cardLifecycle(card, { index })));
+  assert.deepEqual(sorted.map((l) => [l.card.unit, l.stage, l.state]), [[1, 'submitted', 'current'], [2, 'confirmed', 'current'], [3, 'counted', 'done']]);
 });
 
 test('the pilot’s status file is read only when it is one', () => {
@@ -162,22 +147,25 @@ test('a round shows its gate, its shard weights and a rollback', () => {
     'each shard holds its share however many contribute to it');
 });
 
-test('next steps put missing shard coverage and unreplicated units first', async () => {
+test('next steps put missing shard coverage first, then recovery units', async () => {
   const empty = nextSteps({ pilot: published(), index: communityIndex([]) });
-  assert.deepEqual(empty.map((s) => s.id), ['pilot-shards', 'pilot-volunteers']);
+  assert.deepEqual(empty.map((s) => s.id), ['pilot-shards', 'pilot-volunteers', 'recovery-units']);
   assert.match(empty[0].text, /^Checkpoint pilot, round 2: shards 2, 3, 4 and 5 have no contribution yet\./);
   assert.match(empty[1].text, /needs eligible contributions from 2 more volunteers \(0 of 2 so far\)\.$/);
+  assert.match(empty[2].text, /^Recovery units: 0 of 6 recorded\./);
 
   const status = fixture();
   assert.deepEqual(openShards(status).map((s) => s.index), [2, 3, 5, 4], 'the least covered first');
-  const cards = await Promise.all([7, 8].map((u) => makeCard(u)));
-  const index = communityIndex([record(1, 'alice', cards[0]), record(2, 'alice', cards[1]), record(3, 'bob', await makeCard(8, { shift: 0.5 }))]);
-  const steps = nextSteps({ pilot: status, index, awaiting: { lab: 3, recovery: 0, merge: 1 } });
-  assert.deepEqual(steps.map((s) => s.id), ['pilot-shards', 'pilot-volunteers', 'unreplicated', 'disagree', 'unsubmitted']);
+  const recovery = (unit, spec = RECOVERY_SPEC) => ({ spec, unit, started: '2026-10-27T00:00:00.000Z', results: {} });
+  // Unit numbers count, not cards, and only the current spec's.
+  const some = [record(1, 'alice', recovery(1)), record(2, 'bob', recovery(1)), record(3, 'bob', recovery(2)), record(4, 'bob', recovery(3, 'recovery/v0'))];
+  const steps = nextSteps({ pilot: status, index: communityIndex(some), awaiting: { lab: 3, recovery: 0, merge: 1 } });
+  assert.deepEqual(steps.map((s) => s.id), ['pilot-shards', 'pilot-volunteers', 'recovery-units', 'unsubmitted']);
   assert.match(steps[0].text, /^Checkpoint pilot, round 3: shards 2, 3 and 5 have no contribution yet\./);
   assert.match(steps[1].text, /1 more volunteer \(1 of 2 so far\)/);
-  assert.equal(steps[2].text, '1 unit has one volunteer’s run and no replication yet: track-a/v0 #7. Running one of them yourself replicates it if your run agrees.');
-  assert.match(steps[3].text, /^1 unit’s runs disagree by more than 0\.02: track-a\/v0 #8\./);
-  assert.equal(steps[4].text, 'In this browser, 3 Track A work units and 1 merge unit are computed but not submitted.');
+  assert.match(steps[2].text, /^Recovery units: 2 of 6 recorded\. Each new unit number hides different signals/);
+  assert.equal(steps[3].text, 'In this browser, 3 Track A work units and 1 merge unit are computed but not submitted.');
+  const enough = communityIndex([1, 2, 3, 4, 5, 6].map((unit) => record(unit, 'alice', recovery(unit))));
+  assert.deepEqual(nextSteps({ index: enough }), []);
   assert.deepEqual(nextSteps({}), []);
 });

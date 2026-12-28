@@ -3,12 +3,12 @@
 
 import { isRecoveryCard, summarize, validateCard } from '../community.js';
 import { acceptedCards } from '../contributions.js';
-import { $, BACKEND_NAMES, fillTable, link, makeRow, REPO } from './common.js';
+import { fmt } from '../plots.js';
+import { $, BACKEND_NAMES, fillTable, link, makeRow, plural, REPO } from './common.js';
 import { ledgers, renderContributionsTab } from './contributions-tab.js';
 import { rc, renderCombined } from './recovery-tab.js';
 import { contributions, refreshContributions } from './review.js';
 
-const STATUS_LABELS = { single: 'One volunteer so far', replicated: 'Replicated', disagree: 'Runs disagree' };
 const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
 function volunteerCell(login) {
@@ -46,15 +46,15 @@ export async function loadCommunity() {
     return;
   }
   const { units, leaderboard } = summarize(results);
-  const replicated = units.filter((u) => u.status === 'replicated').length;
-  status.textContent = `${results.length} result cards for ${units.length} units from ${leaderboard.length} volunteers. ${replicated} of ${units.length} units replicated.`;
+  const confirmed = units.filter((u) => u.confirmed).length;
+  status.textContent = `${plural(results.length, 'result card')} for ${plural(units.length, 'unit')} from ${plural(leaderboard.length, 'volunteer')}. The check’s own run confirms ${confirmed} of ${plural(units.length, 'unit')}.`;
 
-  fillTable($('community-units'), ['Unit', 'Spec', 'Data', 'Runs', 'Volunteers', 'Backends', 'Status', 'Issues'], []);
+  fillTable($('community-units'), ['Unit', 'Spec', 'Data', 'Confirmed by the check’s own run', 'Volunteers who ran it', 'Backends', 'Issues'], []);
   $('community-units').tBodies[0].append(
     ...units.map((u) => {
       // Runs on different slice datasets are separate groups: name the dataset by its id's first characters.
       const data = u.dataset_id ? `slices ${u.dataset_id.slice(0, 8)}` : 'synthetic only';
-      const tr = makeRow([u.unit, u.hidden == null ? u.spec : `${u.spec}, hidden ${u.hidden}`, data, u.runs, u.volunteers.length, u.backends.map((b) => BACKEND_NAMES[b] ?? b).join(', '), `${STATUS_LABELS[u.status]}${u.outliers.length ? ` (${u.agreeing.length} of ${u.volunteers.length} agree)` : ''}`]);
+      const tr = makeRow([u.unit, u.hidden == null ? u.spec : `${u.spec}, hidden ${u.hidden}`, data, u.confirmed ? `Yes (largest difference ${fmt(u.apart, 4)})` : 'Not yet', u.volunteers.length, u.backends.map((b) => BACKEND_NAMES[b] ?? b).join(', ')]);
       if (u.dataset_id) tr.cells[2].title = `Dataset ${u.dataset_id}`;
       const issues = document.createElement('td');
       u.issues.filter(Number.isInteger).forEach((n, i) => {
@@ -65,11 +65,11 @@ export async function loadCommunity() {
       return tr;
     }),
   );
-  fillTable($('community-volunteers'), ['Volunteer', 'Units run', 'Units replicated'], []);
+  fillTable($('community-volunteers'), ['Volunteer', 'New units', 'Units run'], []);
   $('community-volunteers').tBodies[0].append(
     ...leaderboard.map((p) => {
       const tr = document.createElement('tr');
-      tr.append(volunteerCell(p.volunteer), ...makeRow([p.units, p.replicated]).children);
+      tr.append(volunteerCell(p.volunteer), ...makeRow([p.first, p.units]).children);
       return tr;
     }),
   );

@@ -6,11 +6,11 @@
 // Statuses: accepted (appended), recorded (this issue's card was stored by an earlier run that
 // didn't finish), duplicate, rejected, error. The comment for accepted and recorded is the same.
 //
-// Recovery cards (web/js/recovery.js) are also recomputed on the published windows: only a card
-// whose counts match is recorded. Track A cards are recomputed too (tools/track_a_unit.mjs, 10 to 25
-// seconds): only a card whose every metric is within AGREEMENT_TOLERANCE of the recomputation is
-// recorded, with the largest difference. Merge cards aren't recomputed yet (a v1 unit takes about 50
-// seconds in Node), so they're checked for form only, and rely on other volunteers' runs.
+// Every card's unit is run again here, and only a card that matches is recorded. Recovery cards
+// (web/js/recovery.js) are recomputed on the published windows, and their counts must be the same.
+// Track A and merge cards are recomputed with the Live Lab's engine (tools/run_unit.mjs, 10 to 25
+// seconds and about 50), and every metric must be within its tolerance (community.js); the entry
+// keeps the largest difference (recomputed_within).
 //
 // Usage: node tools/ingest_result.mjs <event.json> <comment.md> [results.json] [slices folder] [recovery folder]
 //
@@ -24,7 +24,8 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { AGREEMENT_TOLERANCE, RESULTS_FORMAT, cardDataset, extractCard, farthest, isLabCard, isRecoveryCard, summarize, validateCard, verifyLabCard } from '../web/js/community.js';
+import { RESULTS_FORMAT, TOLERANCE_TEXT, cardDataset, extractCard, farthest, isRecoveryCard, summarize, validateCard, verifyLabCard, verifyMergeCard } from '../web/js/community.js';
+import { isMergeCard } from '../web/js/merge.js';
 import { RECOVERY_DATA, combine, parseRecoveryWindows, verifyRecoveryCard } from '../web/js/recovery.js';
 import { describeDataset, parseSlice } from '../web/js/slices.js';
 
@@ -43,14 +44,14 @@ async function publishedDataset() {
   return describeDataset(slices);
 }
 
-// Runs a Track A card's unit again, on the slices this site publishes if the card used them (a valid
-// card used no others), and returns the recomputed card. EIATHOME_TRACK_A lets the tests stand in a
-// fake run. The run needs no credentials, so it doesn't get the workflow's.
-function recomputeLabCard(card) {
-  const script = process.env.EIATHOME_TRACK_A || fileURLToPath(new URL('./track_a_unit.mjs', import.meta.url));
+// Runs a valid Track A or merge card's unit again, a Track A unit on the slices this site publishes if
+// the card used them (a valid card used no others), and returns the new card. EIATHOME_RUN_UNIT lets
+// the tests stand in a fake run. The run needs no credentials, so it doesn't get the workflow's.
+function rerun(card) {
+  const script = process.env.EIATHOME_RUN_UNIT || fileURLToPath(new URL('./run_unit.mjs', import.meta.url));
   const { GH_TOKEN, GITHUB_TOKEN, ...env } = process.env;
-  const data = cardDataset(card) === null ? ['--synthetic'] : ['--slices', slicesDir];
-  const run = spawnSync(process.execPath, [script, String(card.unit), ...data], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'inherit'], timeout: 10 * 60 * 1000 });
+  const data = isMergeCard(card) ? [] : cardDataset(card) === null ? ['--synthetic'] : ['--slices', slicesDir];
+  const run = spawnSync(process.execPath, [script, card.spec, String(card.unit), ...data], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'inherit'], timeout: 10 * 60 * 1000 });
   if (run.status !== 0) throw new Error("the unit couldn't be recomputed");
   return JSON.parse(run.stdout.trim().split('\n').pop());
 }
@@ -62,30 +63,28 @@ function loadResults() {
   return JSON.parse(readFileSync(resultsPath, 'utf8'));
 }
 
-const STATUS_TEXT = {
-  single: "It's the first run of this unit. It counts as replicated once another volunteer's run agrees.",
-  replicated: `It's replicated: runs from different volunteers agree within ${AGREEMENT_TOLERANCE} on every metric.`,
-  outlier: `The unit is replicated by other volunteers' runs, but this one differs from them by more than ${AGREEMENT_TOLERANCE} on at least one metric, so it isn't counted with them. That's worth a look: it could be a compute-backend difference or a bug.`,
-  disagree: `Runs from different volunteers disagree by more than ${AGREEMENT_TOLERANCE} on at least one metric, and no group of more than half of them agrees. That's worth a look: it could be a compute-backend difference or a bug.`,
-};
-
 function finish(status, comment) {
   writeFileSync(commentPath, `${comment.trim()}\n`);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `status=${status}\n`);
   console.log(JSON.stringify({ status }));
 }
 
-// What the volunteer is told once their card is stored: the unit's replication status on the
-// card's own dataset (runs on other datasets, such as slices published earlier, are separate).
-function storedMessage({ card, submitted_by: login }, results) {
+// What the volunteer is told once their card is stored: that the unit is confirmed, and separately
+// who has run it on the card's own dataset (runs on other datasets, such as slices published
+// earlier, are another unit).
+function storedMessage({ card, submitted_by: login, recomputed_within: apart }, results) {
   if (isRecoveryCard(card)) {
     const recovery = results.filter((r) => isRecoveryCard(r.card));
     const volunteers = new Set(recovery.map((r) => r.submitted_by)).size;
     return `Thanks for running a recovery work unit! Unit ${card.unit} (\`${card.spec}\`) was recomputed on the published windows and its counts match, so it's recorded. It will appear in the Live Lab's Recovery tab shortly.\n\nThe community results now combine ${combine(recovery.map((r) => r.card)).units} unit(s) from ${volunteers} volunteer(s).`;
   }
   const unit = summarize(results).units.find((u) => u.spec === card.spec && u.unit === card.unit && u.dataset_id === cardDataset(card));
-  const recomputed = isLabCard(card) ? ` The unit was recomputed, and every metric is within ${AGREEMENT_TOLERANCE} of this card's.` : '';
-  return `Thanks for running a work unit! Unit ${card.unit} (\`${card.spec}\`, ${card.backend}) is recorded and will appear in the Live Lab's community results shortly.${recomputed}\n\nThis unit now has ${unit.runs} run(s) from ${unit.volunteers.length} volunteer(s). ${STATUS_TEXT[unit.outliers.includes(login) ? 'outlier' : unit.status]}`;
+  const confirmed = Number.isFinite(apart) ? ` The check ran the unit again, and every metric matches to within ${TOLERANCE_TEXT}. So the result is confirmed.` : '';
+  const others = unit.volunteers.length - 1;
+  const who = unit.volunteers[0] === login
+    ? "You're the first to run this unit, so it's a new result."
+    : `${others} other volunteer(s) had run this unit. A unit number nobody has run adds a new result.`;
+  return `Thanks for running a work unit! Unit ${card.unit} (\`${card.spec}\`, ${card.backend}) is recorded and will appear in the Live Lab's community results shortly.${confirmed}\n\n${who}`;
 }
 
 async function main() {
@@ -105,6 +104,8 @@ async function main() {
     return finish('rejected', `Thanks for running a work unit! This issue couldn't be recorded: ${err.message}\n\nUse **Submit as a GitHub issue** in the Live Lab's Work units or Recovery tab, which fills in the card for you.`);
   }
   const errors = validateCard(card, { published: await publishedDataset() });
+  // A day's grace, because a volunteer's clock can be wrong.
+  if (Date.parse(card?.started) > Date.parse(issue.created_at) + 24 * 3600 * 1000) errors.push('`started` is later than the issue it was submitted in.');
   if (!errors.length && isRecoveryCard(card)) errors.push(...verifyRecoveryCard(card, await recoveryWindows()));
   const reject = (problems) => finish('rejected', `Thanks for running a work unit! This card couldn't be recorded because it doesn't match its spec:\n\n${problems.map((e) => `- ${e}`).join('\n')}\n\nRe-run the unit in the current [Live Lab](https://davidmdrpi.github.io/EIatHome/) and submit the new card.`);
   if (errors.length) return reject(errors);
@@ -115,14 +116,13 @@ async function main() {
   if (copy) return finish('duplicate', `An identical card was already recorded from #${copy.issue}, so this one wasn't counted again.`);
   const again = store.results.find((r) => r.submitted_by === login && r.card.spec === card.spec && r.card.unit === card.unit && sameDataset(r));
   if (again) {
-    const why = isRecoveryCard(card) ? 'Each unit counts once' : 'Replications count runs from different volunteers';
-    return finish('duplicate', `Thanks! You already submitted unit ${card.unit} in #${again.issue}. ${why}, so this one wasn't added. Try a different unit number.`);
+    return finish('duplicate', `Thanks! You already submitted unit ${card.unit} in #${again.issue}. Each unit counts once, so this one wasn't added. Try a different unit number.`);
   }
 
   // Last, because it's the slow check: a duplicate never gets this far.
-  if (isLabCard(card)) {
-    const recomputed = recomputeLabCard(card);
-    const problems = verifyLabCard(card, recomputed);
+  if (!isRecoveryCard(card)) {
+    const recomputed = rerun(card);
+    const problems = (isMergeCard(card) ? verifyMergeCard : verifyLabCard)(card, recomputed);
     if (problems.length) return reject(problems);
     entry.recomputed_within = Number(farthest(card, recomputed).toFixed(4));
   }

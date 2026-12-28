@@ -1,13 +1,13 @@
 # Contributing to EI@Home
 
-The quickest way to help needs no code: [run a work unit](README.md#run-a-work-unit) that's waiting
-for a second volunteer.
+The quickest way to help needs no code: [run a recovery unit](README.md#run-a-work-unit) that
+nobody has run yet.
 
 ## Ways to help
 
 | You have... | You can... |
 |---|---|
-| **A browser** | Open the [Live Lab](https://davidmdrpi.github.io/EIatHome/) and run work units. Submit the result cards so others can replicate them |
+| **A browser** | Open the [Live Lab](https://davidmdrpi.github.io/EIatHome/) and run work units. Submit the result cards: each unit nobody has run adds to the results |
 | **A consumer GPU** | Switch the Live Lab to WebGPU and try bigger models, or run larger sweeps with the notebooks |
 | **Python / ML skills** | Add a model, a tokenizer, a metric or a control |
 | **Signal-processing or radio skills** | Build the snippet extractor and I/Q pipelines, and check our controls |

@@ -5,9 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { AGREEMENT_TOLERANCE, MAX_CARD_BYTES, MAX_ISSUE_URL, agreeingRuns, extractCard, issueLink, submissionText, summarize, validateCard, verifyLabCard } from '../web/js/community.js';
+import { AGREEMENT_TOLERANCE, MAX_CARD_BYTES, MAX_ISSUE_URL, extractCard, issueLink, submissionText, summarize, tolerance, validateCard, verifyLabCard } from '../web/js/community.js';
 import { parseRecoveryWindows, recoveryCard, runRecoveryUnit } from '../web/js/recovery.js';
-import { makeRng } from '../web/js/rng.js';
 import { describeDataset } from '../web/js/slices.js';
 import { specSlices } from '../web/js/workunits.js';
 import { makeCard, publishedSlices } from './fixtures.mjs';
@@ -16,7 +15,7 @@ test('a card produced by the spec validates', async () => {
   assert.deepEqual(validateCard(await makeCard(7)), []);
 });
 
-test('cards that would not replicate are rejected', async () => {
+test('cards of another setup than the spec’s are rejected', async () => {
   const tampered = await makeCard(7);
   tampered.config.epochs = 50;
   assert.match(validateCard(tampered).join(' '), /config/);
@@ -110,7 +109,7 @@ test('a card matches a recomputation of its unit within the tolerance, on the sa
   const off = async (shift) => verifyLabCard(await makeCard(7, { shift, backend: 'webgl', started: '2026-10-27T00:00:00.000Z' }), truth);
   assert.deepEqual(await off(0), []);
   assert.deepEqual(await off(0.015), []);
-  assert.match((await off(0.05)).join(' '), /^A recomputation of this unit differs by more than 0\.02 on \d+ metric\(s\), the most on `metrics\..+` \(by 0\.0500\)\. A GPU can compute less precisely: try the WebAssembly backend\.$/);
+  assert.match((await off(0.05)).join(' '), /^\d+ metric\(s\) differ from a recomputation of this unit by more than 0\.02 or 2%, .+, the farthest being `metrics\..+` \(by 0\.0500\)\. A GPU can compute less precisely: try the WebAssembly backend\.$/);
   assert.match(verifyLabCard(await makeCard(7, { shift: 0.05 }), truth).join(' '), /\(by 0\.0500\)\.$/, 'no GPU to blame');
   const missing = structuredClone(truth);
   missing.metrics.drift_probe.r2_synthetic = null;
@@ -216,93 +215,41 @@ test('the text pasted for a large card is compact, so ingestion accepts a card i
   assert.match(pretty.comment, /larger than 16 KB/);
 });
 
-test('replication counts volunteers whose runs agree', async () => {
-  const run = async (issue, by, unit, shift = 0) => ({ issue, submitted_by: by, card: await makeCard(unit, { shift }) });
+test('a unit is confirmed by the check’s own run, however many volunteers ran it', async () => {
+  const run = async (issue, by, unit, apart) => ({ issue, submitted_by: by, card: await makeCard(unit, { shift: apart ?? 0 }), ...(apart === undefined ? {} : { recomputed_within: apart }) });
   const { units, leaderboard } = summarize([
-    await run(1, 'alice', 4),
-    await run(2, 'bob', 4, 0.01), // within tolerance
-    await run(3, 'alice', 4, 0.5), // alice again: only her first run counts
-    await run(4, 'carol', 5),
-    await run(5, 'dave', 5, 0.1), // disagrees with carol
-    await run(6, 'erin', 6),
+    await run(1, 'alice', 4, 0),
+    await run(2, 'bob', 4, 0.01),
+    await run(3, 'carol', 5), // recorded before the check ran such units again
+    await run(4, 'dave', 5),
+    await run(5, 'bob', 6, 0.002),
   ]);
-  const status = Object.fromEntries(units.map((u) => [u.unit, u.status]));
-  assert.deepEqual(status, { 4: 'replicated', 5: 'disagree', 6: 'single' });
-  assert.equal(units.find((u) => u.unit === 4).volunteers.length, 2);
-  assert.deepEqual(leaderboard.find((p) => p.volunteer === 'alice'), { volunteer: 'alice', units: 1, replicated: 1 });
+  assert.deepEqual(units.map((u) => [u.unit, u.confirmed, u.apart, u.runs, u.volunteers]), [
+    [4, true, 0.01, 2, ['alice', 'bob']],
+    [5, false, null, 2, ['carol', 'dave']],
+    [6, true, 0.002, 1, ['bob']],
+  ]);
+  assert.deepEqual(leaderboard, [
+    { volunteer: 'bob', units: 2, first: 1 }, { volunteer: 'alice', units: 1, first: 1 }, { volunteer: 'carol', units: 1, first: 1 }, { volunteer: 'dave', units: 1, first: 0 },
+  ]);
 });
 
-test('one run that disagrees can’t undo a replicated unit, but half of the runs can', async () => {
-  const run = async (issue, by, shift = 0) => ({ issue, submitted_by: by, card: await makeCard(4, { shift }) });
-  const honest = await Promise.all(['ann', 'ben', 'cat', 'dan', 'eve', 'fay', 'gus', 'hal', 'ian'].map((by, i) => run(i + 1, by, 0.001 * i)));
-  let { units: [unit], leaderboard } = summarize([await run(0, 'mallory', 0.5), ...honest]);
-  assert.equal(unit.status, 'replicated');
-  assert.equal(unit.agreeing.length, 9);
-  assert.deepEqual(unit.outliers, ['mallory']);
-  const replicated = Object.fromEntries(leaderboard.map((p) => [p.volunteer, p.replicated]));
-  assert.deepEqual([replicated.ann, replicated.mallory], [1, 0], 'the run that disagrees isn’t counted');
+test('copying a card changes who ran a unit, not whether it’s confirmed, and earns no new unit', async () => {
+  const card = await makeCard(4);
+  const copy = { ...structuredClone(card), started: '2026-10-26T00:30:00.000Z', seconds: 21 };
+  const entry = (issue, by, c, more) => ({ issue, submitted_by: by, card: c, ...more });
+  const [before] = summarize([entry(1, 'alice', card)]).units;
+  const { units: [after], leaderboard } = summarize([entry(1, 'alice', card), entry(2, 'mallory', copy)]);
+  assert.equal(before.confirmed, false);
+  assert.equal(after.confirmed, false, 'a second volunteer doesn’t confirm it');
+  assert.deepEqual(leaderboard.map((p) => [p.volunteer, p.first]), [['alice', 1], ['mallory', 0]]);
+});
 
-  const status = async (...shifts) => summarize(await Promise.all(shifts.map((shift, i) => run(i, `v${i}`, shift)))).units[0].status;
-  assert.equal(await status(0), 'single');
-  assert.equal(await status(0, 0.01), 'replicated');
-  assert.equal(await status(0, 0.5), 'disagree');
-  assert.equal(await status(0, 0, 0.5), 'replicated', 'two of three');
-  assert.equal(await status(0, 0, 0.5, 0.5), 'disagree', 'two against two isn’t a majority');
-  assert.equal(await status(0, 0.3, 0.6), 'disagree', 'no two agree');
-  // Agreement isn't transitive: 0 and 0.03 are both within 0.02 of 0.015, but not of each other.
+test('the tolerance is 0.02 or 2%, and 10% for scores worse than guessing', () => {
   assert.equal(AGREEMENT_TOLERANCE, 0.02);
-  const chain = await Promise.all([0, 0.015, 0.03].map((shift, i) => run(i, `v${i}`, shift)));
-  assert.equal(agreeingRuns(chain).length, 2, 'every two runs of the group agree');
-  assert.equal(await status(0, 0.015, 0.03), 'replicated');
-  assert.equal(await status(0, 0.015, 0.03, 0.5), 'disagree');
-});
-
-test('a majority is found whatever the order of the runs, even when each has a nearer neighbour outside it', async () => {
-  // Four runs at the corners of a square on two metrics, all within 0.018 of each other, and two
-  // more that are nearer to a corner than the other corners are, and out of reach of the rest.
-  const base = await makeCard(4);
-  const runs = [[-9, -9], [-9, 9], [9, -9], [9, 9], [-19, 0], [19, 0]].map(([gru, linear], i) => {
-    const card = structuredClone(base);
-    card.metrics.prediction_gain.tone.gru += gru / 1000;
-    card.metrics.prediction_gain.tone.linear += linear / 1000;
-    assert.deepEqual([validateCard(card), verifyLabCard(card, base)], [[], []]);
-    return { issue: i + 1, submitted_by: `v${i}`, card };
-  });
-  const orders = (items) => (items.length < 2 ? [items] : items.flatMap((x, i) => orders([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [x, ...rest])));
-  for (const order of orders([0, 1, 2, 3, 4, 5]).filter((_, i) => i % 7 === 0)) {
-    const { units: [unit], leaderboard } = summarize(order.map((i) => runs[i]));
-    assert.equal(unit.status, 'replicated', `${order}`);
-    assert.deepEqual([...unit.agreeing].sort(), ['v0', 'v1', 'v2', 'v3']);
-    assert.deepEqual(leaderboard.filter((p) => p.replicated).map((p) => p.volunteer), ['v0', 'v1', 'v2', 'v3']);
+  for (const [value, allowed] of [[0, 0.02], [-0.5, 0.02], [1, 0.02], [4, 0.08], [-4, 0.08], [5, 0.1], [40, 4]]) {
+    assert.ok(Math.abs(tolerance(value) - allowed) < 1e-12, `${value}: ${tolerance(value)}`);
   }
-});
-
-test('the agreeing runs are the largest majority there is, with ties to the earliest', () => {
-  // One metric per pair that disagrees makes runs with any pattern of agreement.
-  const pattern = (n, agree) => {
-    const runs = Array.from({ length: n }, (_, id) => ({ id, card: { metrics: {} } }));
-    for (let i = 0; i < n; i++) {
-      for (let j = i + 1; j < n; j++) if (!agree(i, j)) runs.forEach((r) => (r.card.metrics[`${i} ${j}`] = r.id === i ? 0.015 : r.id === j ? -0.015 : 0));
-    }
-    return runs;
-  };
-  const rng = makeRng(1);
-  for (let round = 0; round < 60; round++) {
-    const n = 2 + rng.int(0, 7);
-    const density = rng.next();
-    const agrees = Array.from({ length: n }, () => Array.from({ length: n }, () => rng.next() < density));
-    let best = [];
-    for (let mask = 2 ** n - 1; mask > 0; mask--) { // the first bit is the first run, so earlier runs come first
-      const group = Array.from({ length: n }, (_, i) => i).filter((i) => mask & (1 << (n - 1 - i)));
-      if (group.length > Math.max(best.length, n / 2) && group.every((i) => group.every((j) => i >= j || agrees[i][j]))) best = group;
-    }
-    assert.deepEqual(agreeingRuns(pattern(n, (i, j) => agrees[i][j])).map((r) => r.id), best);
-  }
-  // Fifty runs in rings of five, where each disagrees with two of its ring: slow if every group is tried.
-  const rings = pattern(50, (i, j) => Math.floor(i / 5) !== Math.floor(j / 5) || [1, 4].includes(j - i));
-  const start = performance.now();
-  assert.deepEqual(agreeingRuns(rings), [], 'at most two of each ring agree: no majority');
-  assert.ok(performance.now() - start < 3000);
 });
 
 function ingest(dir, issue, env = {}) {
@@ -312,7 +259,7 @@ function ingest(dir, issue, env = {}) {
   writeFileSync(event, JSON.stringify({ issue }));
   writeFileSync(output, '');
   const run = spawnSync(process.execPath, ['tools/ingest_result.mjs', event, comment, join(dir, 'results.json'), 'web/data/slices'], {
-    env: { ...process.env, EIATHOME_TRACK_A: 'tests/fake_track_a_unit.mjs', GITHUB_OUTPUT: output, ...env },
+    env: { ...process.env, EIATHOME_RUN_UNIT: 'tests/fake_run_unit.mjs', GITHUB_OUTPUT: output, ...env },
     encoding: 'utf8',
   });
   return { code: run.status, status: readFileSync(output, 'utf8').trim(), comment: readFileSync(comment, 'utf8') };
@@ -329,17 +276,17 @@ test('the ingestion script records valid cards once and explains rejections', as
   const dir = mkdtempSync(join(tmpdir(), 'eiathome-ingest-'));
   const first = ingest(dir, await issueWith(10, 'alice', 4));
   assert.equal(first.status, 'status=accepted');
-  assert.match(first.comment, /1 run\(s\) from 1 volunteer/);
+  assert.match(first.comment, /So the result is confirmed\.\n\nYou're the first to run this unit, so it's a new result/);
 
   const again = ingest(dir, await issueWith(10, 'alice', 4));
   assert.equal(again.status, 'status=recorded', 'same issue: stored by an earlier run');
-  assert.match(again.comment, /Unit 4 .* is recorded[\s\S]*1 run\(s\) from 1 volunteer/);
+  assert.match(again.comment, /Unit 4 .* is recorded[\s\S]*You're the first to run this unit/);
   assert.equal(ingest(dir, await issueWith(11, 'mallory', 4)).status, 'status=duplicate', 'identical card copied by someone else');
   assert.match(ingest(dir, await issueWith(12, 'alice', 4, 0, '2026-10-27T00:00:00.000Z')).comment, /already submitted unit 4/);
 
   const second = ingest(dir, await issueWith(13, 'bob', 4, 0.01, '2026-10-27T00:00:00.000Z'));
   assert.equal(second.status, 'status=accepted');
-  assert.match(second.comment, /replicated/);
+  assert.match(second.comment, /1 other volunteer\(s\) had run this unit\. A unit number nobody has run adds a new result/);
 
   const bad = await issueWith(14, 'carol', 4);
   bad.body = bad.body.replace('"epochs": 12', '"epochs": 99');
@@ -359,12 +306,12 @@ test('a Track A card is recorded only if a recomputation of its unit gives its m
 
   const forged = ingest(dir, await issueWith(50, 'mallory', 4, 0.1), env);
   assert.equal(forged.status, 'status=rejected');
-  assert.match(forged.comment, /A recomputation of this unit differs by more than 0\.02 on \d+ metric\(s\)/);
+  assert.match(forged.comment, /\d+ metric\(s\) differ from a recomputation of this unit by more than 0\.02 or 2%/);
   assert.ok(!existsSync(join(dir, 'results.json')), 'nothing is stored');
 
   const honest = ingest(dir, await issueWith(51, 'alice', 4, 0.01), env);
   assert.equal(honest.status, 'status=accepted', honest.comment);
-  assert.match(honest.comment, /The unit was recomputed, and every metric is within 0\.02 of this card's/);
+  assert.match(honest.comment, /The check ran the unit again, and every metric matches to within 0\.02 or 2%, .+\. So the result is confirmed/);
   const [stored] = JSON.parse(readFileSync(join(dir, 'results.json'), 'utf8')).results;
   assert.equal(stored.recomputed_within, 0.01);
 
@@ -372,11 +319,11 @@ test('a Track A card is recorded only if a recomputation of its unit gives its m
   const published = await describeDataset(await publishedSlices());
   assert.equal(ingest(dir, await issueWith(52, 'bob', 5, 0, undefined, published), env).status, 'status=accepted');
   assert.deepEqual(runs(), [
-    { unit: 4, data: '--synthetic', token: false }, { unit: 4, data: '--synthetic', token: false }, { unit: 5, data: '--slices', token: false },
+    { spec: 'track-a/v0', unit: 4, data: '--synthetic', token: false }, { spec: 'track-a/v0', unit: 4, data: '--synthetic', token: false }, { spec: 'track-a/v0', unit: 5, data: '--slices', token: false },
   ]);
 
   // A duplicate or a card that fails the quick checks isn't worth a recomputation.
-  assert.equal(ingest(dir, await issueWith(53, 'alice', 4, 0.01, '2026-10-28T00:00:00.000Z'), env).status, 'status=duplicate');
+  assert.equal(ingest(dir, await issueWith(53, 'alice', 4, 0.01, '2026-10-26T00:30:00.000Z'), env).status, 'status=duplicate');
   const impossible = await issueWith(54, 'carol', 6);
   impossible.body = impossible.body.replace('"backend": "wasm"', '"backend": "abacus"');
   assert.equal(ingest(dir, impossible, env).status, 'status=rejected');
@@ -388,6 +335,15 @@ test('a Track A card is recorded only if a recomputation of its unit gives its m
   assert.match(failed.comment, /couldn't be recomputed/);
 });
 
+test('a card that says it ran after its issue was opened is refused', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'eiathome-ingest-'));
+  const late = ingest(dir, await issueWith(60, 'alice', 4, 0, '2027-10-26T00:00:00.000Z'));
+  assert.equal(late.status, 'status=rejected');
+  assert.match(late.comment, /`started` is later than the issue/);
+  // A clock a few hours fast is no reason to refuse a card.
+  assert.equal(ingest(dir, await issueWith(61, 'alice', 4, 0, '2026-10-26T09:00:00.000Z')).status, 'status=accepted');
+});
+
 test('the reply describes the accepted card’s own dataset, not an older one for the same unit', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'eiathome-ingest-'));
   const older = { datasetId: '0'.repeat(64), families: ['voyager'] };
@@ -397,14 +353,13 @@ test('the reply describes the accepted card’s own dataset, not an older one fo
   const current = await describeDataset(await publishedSlices());
   const reply = ingest(dir, await issueWith(30, 'carol', 4, 0, undefined, current));
   assert.equal(reply.status, 'status=accepted');
-  assert.match(reply.comment, /1 run\(s\) from 1 volunteer/);
-  assert.match(reply.comment, /first run of this unit/);
+  assert.match(reply.comment, /You're the first to run this unit/);
 
   const units = summarize(JSON.parse(readFileSync(join(dir, 'results.json'), 'utf8')).results).units;
-  assert.deepEqual(units.map((u) => [u.dataset_id, u.runs, u.status]), [[older.datasetId, 2, 'replicated'], [current.datasetId, 1, 'single']]);
+  assert.deepEqual(units.map((u) => [u.dataset_id, u.runs, u.confirmed]), [[older.datasetId, 2, false], [current.datasetId, 1, true]]);
 });
 
-test('recovery cards are recorded only when a recomputation matches, and kept out of replication', async () => {
+test('recovery cards are recorded only when a recomputation matches, and kept out of the other units', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'eiathome-ingest-'));
   const bytes = readFileSync('web/data/recovery/test.i8');
   const data = await parseRecoveryWindows(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
@@ -432,5 +387,5 @@ test('recovery cards are recorded only when a recomputation matches, and kept ou
 
   const stored = JSON.parse(readFileSync(join(dir, 'results.json'), 'utf8')).results;
   assert.deepEqual(stored.map((r) => r.issue), [40, 42]);
-  assert.deepEqual(summarize(stored).units, [], 'recovery units are not replicated');
+  assert.deepEqual(summarize(stored).units, [], 'recovery units are combined instead');
 });

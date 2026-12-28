@@ -1,4 +1,4 @@
-// Community results: validation of submitted result cards, and replication summaries.
+// Community results: validation of submitted result cards, and which units they confirm.
 // Used by tools/ingest_result.mjs (in a GitHub Action) and by the Live Lab's Work units tab.
 
 import { UNKNOWN_FIELDS, isIsoDate, isVersion, sameJSON, unknownFields } from './cards.js';
@@ -10,10 +10,18 @@ import { MAX_UNIT, RESULT_CARD_VERSION, ROSETTA_CORPUS, SPEC, SPEC_FAMILIES, wor
 
 export const RESULTS_FORMAT = 'eiathome-community-results';
 export const MAX_CARD_BYTES = 16 * 1024;
-// Two runs of the same unit agree when every metric is within this absolute tolerance.
-// Different backends (WebAssembly, WebGPU, WebGL) take different floating-point paths. The same
-// tolerance decides whether a Track A card matches the ingestion's recomputation of its unit.
+// How far a card's metric may be from the check's own run of its unit: 0.02, or 2% if that's more.
+// Different backends (WebAssembly, WebGPU, WebGL) take different floating-point paths, and long
+// training runs magnify that. Above 5, a merge scores worse than guessing among its 33 tokens (5.04
+// bits): it has broken the model, and by how much depends on the last digits, so 10% is allowed.
+// On three merge units, WebGL came within 3.8% of WebAssembly on scores above 5, and within 0.5% (and
+// 0.021) on the rest.
 export const AGREEMENT_TOLERANCE = 0.02;
+export function tolerance(value) {
+  const size = Math.abs(value);
+  return size > 5 ? size * 0.1 : Math.max(AGREEMENT_TOLERANCE, size * 0.02);
+}
+export const TOLERANCE_TEXT = '0.02 or 2%, whichever is larger (10% for a score above 5, which is worse than guessing)';
 const BACKENDS = ['wasm', 'webgpu', 'webgl', 'cpu'];
 // Bounds a metric can't cross whatever the data: a gain or an R² is 1 minus a ratio that's never
 // negative; errors, spreads and losses are never negative.
@@ -58,14 +66,11 @@ export function extractCard(body) {
 }
 
 // The dataset a card used: its slices' dataset id, or null for synthetic data only. Runs of a
-// unit are compared only within one dataset.
+// unit are grouped only within one dataset.
 export const cardDataset = (card) => card?.inputs?.slices?.dataset_id ?? null;
 
-// Recovery units (recovery.js, any of its specs) are checked by recomputation and combined, not replicated.
+// Recovery units (recovery.js, any of its specs) are recomputed exactly and combined.
 export const isRecoveryCard = (card) => isRecoverySpec(card?.spec);
-
-// Track A units (workunits.js): recomputed at ingestion, then replicated.
-export const isLabCard = (card) => card?.spec === SPEC;
 
 const PROBE_CHECKS = {
   r2_synthetic: atMostOne, mae_hz_per_s_synthetic: notNegative, untrained_r2_synthetic: atMostOne, untrained_mae_hz_per_s_synthetic: notNegative,
@@ -90,7 +95,8 @@ const labShape = (families) => ({
 });
 
 // Checks a card against its spec. Returns a list of problems (empty means valid). This checks the
-// card's form and what is possible, not its numbers: see verifyLabCard and verifyRecoveryCard.
+// card's form and what is possible, not its numbers: see verifyLabCard, verifyMergeCard and
+// verifyRecoveryCard.
 // published: the slices this site publishes, as { datasetId, families } (see describeDataset
 // in slices.js), or null if none.
 export function validateCard(card, { published = null } = {}) {
@@ -113,8 +119,8 @@ export function validateCard(card, { published = null } = {}) {
     if (typeof slices.dataset_id !== 'string' || !Array.isArray(slices.slices) || !slices.slices.every(isId)) {
       fail('`inputs.slices` needs the dataset id and the list of slice ids.');
     }
-    if (!published) fail('The card used real-data slices, but this site publishes none, so nobody could replicate it.');
-    else if (!usedPublished) fail("The card used real-data slices that aren't the ones this site publishes, so nobody could replicate it.");
+    if (!published) fail("The card used real-data slices, but this site publishes none, so it can't be run again.");
+    else if (!usedPublished) fail("The card used real-data slices that aren't the ones this site publishes, so it can't be run again.");
   }
 
   if (!BACKENDS.includes(card.backend)) fail(`\`backend\` must be one of ${BACKENDS.join(', ')}.`);
@@ -181,64 +187,41 @@ export function spreads(cards) {
 // The widest gap between two runs, over their metrics.
 export const farthest = (a, b) => spreads([a, b])[0]?.spread ?? 0;
 
-export const agree = (a, b, tolerance = AGREEMENT_TOLERANCE) => farthest(a, b) <= tolerance;
-
-// Compares a Track A card with a recomputation of its unit (tools/track_a_unit.mjs): the same
-// inputs, families and readout groups exactly, and every metric within the tolerance. Returns a
-// list of problems.
-export function verifyLabCard(card, recomputed) {
-  const setup = (c) => ({
-    spec: c.spec, unit: c.unit, config: c.config, parameters: c.parameters, inputs: c.inputs, families: [...c.families].sort(),
-    groups: c.metrics.drift_probe?.voyager?.map((v) => v.group) ?? null,
-  });
-  if (!sameJSON(setup(card), setup(recomputed))) return ["The card's inputs, families or readout groups aren't the ones a recomputation of this unit used."];
-  const apart = spreads([card, recomputed]).filter((w) => w.spread > AGREEMENT_TOLERANCE);
+// Compares a card with the check's own run of its unit (tools/run_unit.mjs): `setup` exactly, and
+// every metric within its tolerance. Returns a list of problems.
+function compareWithRerun(card, rerun, setup, mismatch) {
+  if (!sameJSON(setup(card), setup(rerun))) return [mismatch];
+  const own = metricValues(rerun);
+  const apart = spreads([card, rerun]).filter((w) => !(w.spread <= tolerance(own[w.metric])));
   if (!apart.length) return [];
-  return [`A recomputation of this unit differs by more than ${AGREEMENT_TOLERANCE} on ${apart.length} metric(s), the most on \`metrics.${apart[0].metric}\`${Number.isFinite(apart[0].spread) ? ` (by ${apart[0].spread.toFixed(4)})` : ' (missing in one of them)'}.${
+  return [`${apart.length} metric(s) differ from a recomputation of this unit by more than ${TOLERANCE_TEXT}, the farthest being \`metrics.${apart[0].metric}\`${Number.isFinite(apart[0].spread) ? ` (by ${apart[0].spread.toFixed(4)})` : ' (missing in one of them)'}.${
     card.backend === 'webgl' || card.backend === 'webgpu' ? ' A GPU can compute less precisely: try the WebAssembly backend.' : ''}`];
 }
 
-// The group a card's run is replicated within: its spec, unit and dataset.
+// A Track A card: the same inputs, families and readout groups.
+export const verifyLabCard = (card, rerun) => compareWithRerun(card, rerun, (c) => ({
+  spec: c.spec, unit: c.unit, config: c.config, parameters: c.parameters, inputs: c.inputs, families: [...c.families].sort(),
+  groups: c.metrics.drift_probe?.voyager?.map((v) => v.group) ?? null,
+}), "The card's inputs, families or readout groups aren't the ones a recomputation of this unit used.");
+
+// A merge card, whose settings and inputs all follow from its spec and unit.
+export const verifyMergeCard = (card, rerun) => compareWithRerun(card, rerun, (c) => ({
+  spec: c.spec, unit: c.unit, config: c.config, parameters: c.parameters, inputs: c.inputs, targets: c.targets,
+}), "The card's settings or inputs aren't the ones a recomputation of this unit used.");
+
+// The group a card's run belongs to: its spec, unit and dataset.
 export const unitKey = (card) => `${card.spec}#${card.unit}|${cardDataset(card) ?? 'synthetic'}`;
 
-// The largest group of runs in which every two agree, if it's more than half of them; otherwise
-// []. Agreement isn't transitive, so this is an exact search: growing a group from a run and its
-// nearest neighbours can miss a majority. Of groups the same size it takes the one with the
-// earliest runs. Runs are { card }, and the group keeps their order.
-export function agreeingRuns(runs) {
-  const agrees = runs.map((a) => runs.map((b) => a === b || agree(a.card, b.card)));
-  let largest = [];
-  let toBeat = Math.floor(runs.length / 2);
-  // candidates: the later runs that agree with everyone in the group.
-  const grow = (group, candidates) => {
-    if (group.length > toBeat) {
-      largest = group;
-      toBeat = group.length;
-    }
-    // At most one run can join from any set in which no two agree, so the number of such sets that
-    // hold candidates k and later limits how many of them can join.
-    const sets = [];
-    const limit = [];
-    for (let k = candidates.length - 1; k >= 0; k--) {
-      const home = sets.find((set) => set.every((i) => !agrees[i][candidates[k]]));
-      if (home) home.push(candidates[k]);
-      else sets.push([candidates[k]]);
-      limit[k] = sets.length;
-    }
-    candidates.forEach((i, k) => {
-      if (group.length + limit[k] > toBeat) grow([...group, i], candidates.slice(k + 1).filter((j) => agrees[i][j]));
-    });
-  };
-  grow([], runs.map((_, i) => i));
-  return largest.map((i) => runs[i]);
-}
-
-// Replication status per unit, and per-volunteer counts, for the units that are replicated
-// (not recovery units). results: [{ issue, submitted_by, submitted_at, card }]
+// The recorded Track A and merge units, and each volunteer's tally (recovery units are combined
+// instead, in recovery.js). results: [{ issue, submitted_by, submitted_at, recomputed_within, card }]
 //
-// Each volunteer's first run of a unit counts. A unit is replicated when at least two of those
-// runs, and more than half of them, agree with each other, so one bad card can't undo a
-// replicated unit. `agreeing` and `outliers` name the volunteers on each side.
+// Two separate facts about a unit:
+// - confirmed: the check ran it again, and the card's every metric was within its tolerance
+//   (recomputed_within is the widest gap). That is what makes a result right.
+// - volunteers: who submitted a run. That shows who took part and says nothing more about the
+//   result: a run is the same arithmetic wherever it's done, so a card copied from someone else's
+//   can't be told from an honest one.
+// `first` counts the units a volunteer was the first to submit, which a copy never is.
 export function summarize(results) {
   const byUnit = new Map();
   for (const r of results.filter((r) => !isRecoveryCard(r.card))) {
@@ -246,25 +229,21 @@ export function summarize(results) {
     if (!byUnit.has(key)) byUnit.set(key, []);
     byUnit.get(key).push(r);
   }
-  const units = [...byUnit.values()].map((runs) => {
-    const volunteers = [...new Set(runs.map((r) => r.submitted_by))];
-    // one run per volunteer: their first submission
-    const firstRuns = volunteers.map((v) => runs.find((r) => r.submitted_by === v));
-    const group = agreeingRuns(firstRuns).map((r) => r.submitted_by);
-    const replicated = group.length > 1;
-    const status = firstRuns.length === 1 ? 'single' : replicated ? 'replicated' : 'disagree';
+  const units = [...byUnit].map(([key, runs]) => {
     const { spec, unit, config } = runs[0].card;
+    const gaps = runs.map((r) => r.recomputed_within).filter(Number.isFinite);
     return {
+      key,
       spec,
       unit,
       hidden: config.hidden,
       dataset_id: cardDataset(runs[0].card),
       runs: runs.length,
-      volunteers,
+      volunteers: [...new Set(runs.map((r) => r.submitted_by))],
       backends: [...new Set(runs.map((r) => r.card.backend))].sort(),
-      status,
-      agreeing: replicated ? group : [],
-      outliers: replicated ? volunteers.filter((v) => !group.includes(v)) : [],
+      metrics: Object.keys(metricValues(runs[0].card)).length,
+      confirmed: gaps.length > 0,
+      apart: gaps.length ? Math.max(...gaps) : null,
       issues: runs.map((r) => r.issue),
     };
   });
@@ -272,13 +251,13 @@ export function summarize(results) {
 
   const people = new Map();
   for (const u of units) {
-    for (const v of u.volunteers) {
-      const p = people.get(v) ?? { volunteer: v, units: 0, replicated: 0 };
+    for (const [i, v] of u.volunteers.entries()) {
+      const p = people.get(v) ?? { volunteer: v, units: 0, first: 0 };
       p.units += 1;
-      if (u.agreeing.includes(v)) p.replicated += 1;
+      if (i === 0) p.first += 1;
       people.set(v, p);
     }
   }
-  const leaderboard = [...people.values()].sort((a, b) => b.units - a.units || b.replicated - a.replicated || (a.volunteer < b.volunteer ? -1 : 1));
+  const leaderboard = [...people.values()].sort((a, b) => b.first - a.first || b.units - a.units || (a.volunteer < b.volunteer ? -1 : 1));
   return { units, leaderboard };
 }

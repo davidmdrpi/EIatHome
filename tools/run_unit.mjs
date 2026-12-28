@@ -1,30 +1,33 @@
 #!/usr/bin/env node
-// Runs one Track A work unit in Node, with the Live Lab's own engine (web/js/engine.worker.js) and
-// its vendored TensorFlow.js on the WebAssembly backend, and prints its result card as JSON on the
-// last line. It needs no install and no browser. A unit takes about 10 to 25 seconds, by its
-// hidden size, and gives the metrics Chromium gives.
+// Runs one Track A or merge work unit in Node, with the Live Lab's own engine
+// (web/js/engine.worker.js) and its vendored TensorFlow.js on the WebAssembly backend, and prints
+// its result card as JSON on the last line. It needs no install and no browser, and gives the
+// metrics Chromium gives. A Track A unit takes about 10 to 25 seconds, by its hidden size, and a
+// merge unit about 50.
 //
-//   node tools/track_a_unit.mjs 12                       # on the published slices
-//   node tools/track_a_unit.mjs 12 --slices <folder>     # on the slices of this folder's index.json
-//   node tools/track_a_unit.mjs 12 --synthetic           # on synthetic signals only, as a card with no slices
+//   node tools/run_unit.mjs track-a/v0 12                     # on the published slices
+//   node tools/run_unit.mjs track-a/v0 12 --slices <folder>   # on the slices of this folder's index.json
+//   node tools/run_unit.mjs track-a/v0 12 --synthetic         # on synthetic signals only, as a card with no slices
+//   node tools/run_unit.mjs trackb-merge/v1 12                # or trackb-merge/v0; merge units read no slices
 //
-// tools/ingest_result.mjs runs this for every Track A card submitted, and records the card only if
-// its metrics match.
+// tools/ingest_result.mjs runs this for every Track A and merge card submitted, and records the
+// card only if its metrics match.
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { MERGE_SPEC, MERGE_SPEC_V1, v0Card } from '../web/js/merge.js';
 import { parseSlice } from '../web/js/slices.js';
-import { MAX_UNIT } from '../web/js/workunits.js';
+import { MAX_UNIT, SPEC } from '../web/js/workunits.js';
 
-const args = process.argv.slice(2);
-const unit = /^\d+$/.test(args[0] ?? '') ? Number(args[0]) : NaN;
-const synthetic = args[1] === '--synthetic';
-const folder = args[1] === '--slices' ? args[2] : fileURLToPath(new URL('../web/data/slices/', import.meta.url));
-if (!(unit <= MAX_UNIT) || !folder || (args.length > 1 && !synthetic && args[1] !== '--slices')) {
-  console.error('Usage: node tools/track_a_unit.mjs <unit> [--slices <folder> | --synthetic]');
+const [spec, number, option, path] = process.argv.slice(2);
+const unit = /^\d+$/.test(number ?? '') ? Number(number) : NaN;
+const merge = spec === MERGE_SPEC || spec === MERGE_SPEC_V1;
+const folder = option === '--slices' ? path : fileURLToPath(new URL('../web/data/slices/', import.meta.url));
+if (!(unit <= MAX_UNIT) || !(merge ? option === undefined : spec === SPEC && folder && [undefined, '--slices', '--synthetic'].includes(option))) {
+  console.error(`Usage: node tools/run_unit.mjs ${SPEC} <unit> [--slices <folder> | --synthetic]\n       node tools/run_unit.mjs ${MERGE_SPEC} | ${MERGE_SPEC_V1} <unit>`);
   process.exit(2);
 }
 
@@ -66,9 +69,9 @@ try {
   await import('../web/js/engine.worker.js');
   const { backend } = await ask({ type: 'init', backend: 'wasm' }, 'ready');
   if (backend !== 'wasm') throw new Error(`the WebAssembly backend didn't start (got ${backend})`);
-  if (!synthetic) self.onmessage({ data: { type: 'slices', slices: await readSlices() } });
-  const { card } = await ask({ type: 'workunit', unit }, 'wu-result');
-  process.stdout.write(`${JSON.stringify(card)}\n`, () => process.exit(0));
+  if (!merge && option !== '--synthetic') self.onmessage({ data: { type: 'slices', slices: await readSlices() } });
+  const { card } = await (merge ? ask({ type: 'merge', unit }, 'merge-result') : ask({ type: 'workunit', unit }, 'wu-result'));
+  process.stdout.write(`${JSON.stringify(spec === MERGE_SPEC ? v0Card(card) : card)}\n`, () => process.exit(0));
 } catch (err) {
   console.error(`Unit ${unit} didn't run: ${err.message}`);
   process.exit(1);

@@ -331,8 +331,8 @@ const CARD_SHAPE = {
 
 // Checks a merge card's form against its spec (v0 or v1). Returns a list of problems (empty
 // means valid). The numbers that follow from the spec alone (DARE's payload sizes and kept
-// share, the unigram baseline) are recomputed. The rest can't be without training, so they're
-// checked for range and replicated by other volunteers instead.
+// share, the unigram baseline) are recomputed here. The rest needs training, so it's checked for
+// range here, and against a run of the unit when the card is submitted (tools/ingest_result.mjs).
 export function validateMergeCard(card) {
   const errors = [];
   const fail = (message) => errors.push(message);
@@ -382,7 +382,7 @@ const signsOk = (g) => g && inRange(g.agree, 0, 1) && inRange(g.ties_conflicts, 
 // What every merge card checks the same way: its data, anchor, machine and timing.
 function commonProblems(card, fail) {
   // The pinned corpus is the only data: anything else in `inputs`, such as a slice dataset,
-  // would change how the card is grouped for replication and duplicate checks.
+  // would change which unit the card is counted for, and the duplicate checks.
   const inputs = card.inputs && typeof card.inputs === 'object' ? Object.keys(card.inputs).sort() : [];
   if (JSON.stringify(inputs) !== JSON.stringify(['anchor', 'rosetta_corpus'])) fail('`inputs` must hold the Rosetta corpus and the anchor, and nothing else: this spec uses no slices.');
   const corpus = card.inputs?.rosetta_corpus;
@@ -488,6 +488,30 @@ export function mergeCardV1(unit, results, { backend, tfjs, seconds, started }) 
       unigram: round(results.unigram),
       warm: { test: round(results.warm.test), validation: round(results.warm.validation) },
       ...Object.fromEntries(ARMS.map((a) => [a, arm(results.arms[a])])),
+    },
+  };
+}
+
+// The trackb-merge/v0 card of the same unit: v1's seeds arm is v0's unit exactly, scored without
+// DARE-TIES over all the workers. It's how a v0 card is recomputed now that the engine runs v1.
+export function v0Card(card) {
+  const { arms: { seeds: arm }, warm_best_epoch: _, ...rest } = card;
+  const { theta0, unigram, seeds } = card.metrics;
+  const own = (values) => Object.fromEntries(MERGES.map((m) => [m, values[m]]));
+  return {
+    ...rest,
+    version: MERGE_CARD_VERSION,
+    spec: MERGE_SPEC,
+    config: mergeConfig(card.unit),
+    targets: { ...MERGE_TARGETS },
+    best_epochs: arm.best_epochs,
+    best_seed: arm.best_worker,
+    payload_bytes: arm.payload_bytes,
+    metrics: {
+      test_bits: { theta0, unigram, seeds: seeds.test.workers, ...own(seeds.test) },
+      validation_bits: { seeds: seeds.validation.workers, ...own(seeds.validation) },
+      sparsity: { dare_kept: seeds.sparsity.dare_kept, ...own(seeds.sparsity) },
+      signs: seeds.signs,
     },
   };
 }

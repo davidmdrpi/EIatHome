@@ -4,8 +4,8 @@
 // - Result cards made in this browser: Track A work units (track-a/v0), merge units
 //   (trackb-merge/v0 and v1) and recovery units (recovery/v0 and v1). They carry measurements, never
 //   weights. Computed here, submitted as a GitHub issue, validated and recorded by the automatic
-//   check (web/data/community_results.json), then replicated by another volunteer's run of the
-//   same unit, or for recovery units recomputed exactly; last, counted in the community results.
+//   check (web/data/community_results.json), which runs the unit again and records only a card that
+//   matches; last, counted in the community results.
 // - The checkpoint pilot's contributions (tracks/llm/PILOT.md), trained from a clone. They carry
 //   weights. Submitted, validated by the coordinator's own evaluation and gate, replicated by the
 //   coordinator's own run, then evaluated for merge. Read from web/data/pilot_status.json, which
@@ -13,10 +13,11 @@
 //
 // No DOM: the Contributions tab renders what these return, and the tests run them in Node.
 
-import { AGREEMENT_TOLERANCE, cardDataset, isRecoveryCard, metricValues, spreads, summarize, unitKey } from './community.js';
+import { TOLERANCE_TEXT, cardDataset, isRecoveryCard, metricValues, summarize, unitKey } from './community.js';
 import { cardKey } from './contributions.js';
 import { fixed, possessive } from './format.js';
 import { isMergeCard } from './merge.js';
+import { RECOVERY_SPEC } from './recovery.js';
 
 export const PILOT_STATUS_FORMAT = 'eiathome-pilot-status';
 export const PILOT_STATUS_VERSION = 1;
@@ -34,55 +35,28 @@ const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const sentence = (text) => capital(text).replace(/\.?$/, '.');
 const list = (items) => (items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
 
-// The community results by card text and by unit (spec, unit and dataset), with each unit's
-// replication as summarize() decides it and how far apart its volunteers' first runs are: the
-// agreeing ones if it's replicated, all of them if not.
+// The community results by card text and by unit (spec, unit and dataset), with each unit's standing
+// as summarize() gives it.
 export function communityIndex(results) {
-  const byText = new Map(results.map((r) => [JSON.stringify(r.card), r]));
-  const groups = new Map();
-  for (const r of results.filter((r) => !isRecoveryCard(r.card))) {
-    const key = unitKey(r.card);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(r);
-  }
-  const units = new Map();
-  for (const [key, runs] of groups) {
-    const [unit] = summarize(runs).units;
-    const compared = unit.status === 'replicated' ? unit.agreeing : unit.volunteers;
-    const firstRuns = compared.map((v) => runs.find((r) => r.submitted_by === v));
-    const widths = spreads(firstRuns.map((r) => r.card));
-    units.set(key, {
-      ...unit,
-      key,
-      compared: firstRuns.map((r) => r.card),
-      metrics: Object.keys(metricValues(runs[0].card)).length,
-      spread: firstRuns.length > 1 ? Math.max(0, ...widths.map((w) => w.spread)) : null,
-      over: firstRuns.length > 1 ? widths.filter((w) => w.spread > AGREEMENT_TOLERANCE) : [],
-    });
-  }
-  const recovery = results.filter((r) => isRecoveryCard(r.card));
-  return { byText, units, recovery };
-}
-
-// The widest gaps, in words.
-function listed(over) {
-  const shown = over.slice(0, 3).map((w) => `${w.metric} (${Number.isFinite(w.spread) ? `apart by ${bits(w.spread)}` : 'missing in a run'})`);
-  return `${list(shown)}${over.length > 3 ? ` and ${plural(over.length - 3, 'more')}` : ''}`;
+  return {
+    byText: new Map(results.map((r) => [JSON.stringify(r.card), r])),
+    units: new Map(summarize(results).units.map((unit) => [unit.key, unit])),
+    recovery: results.filter((r) => isRecoveryCard(r.card)),
+  };
 }
 
 const KIND_SPECS = { lab: 'Track A work unit', merge: 'merge unit', recovery: 'recovery unit' };
 
-// What the automatic check (tools/ingest_result.mjs) requires of a card of this kind.
+// The form the automatic check (tools/ingest_result.mjs) requires of a card of this kind, before it
+// runs the unit again.
 function validationCriteria(card, kind) {
   const settings = `its settings are unit ${card.unit}’s in ${card.spec}`;
-  if (kind === 'recovery') {
-    return `${settings}, and the check recomputes every injection and detection on the published windows: only a card whose counts match is recorded`;
-  }
+  if (kind === 'recovery') return settings;
   if (kind === 'merge') {
     return `${settings}, its inputs are the pinned Rosetta corpus and the anchor’s θ₀, and its numbers hold together: the corpus’s split targets and unigram baseline, the payload sizes and kept share this unit’s DARE masks give, and a kept worker that is the best on validation`;
   }
   const slices = cardDataset(card) ? ', its slices the ones this site publishes' : '';
-  return `${settings} (hidden size ${card.config?.hidden ?? '?'}), its inputs the pinned Rosetta corpus${slices}, and the check’s own run of the unit gives every metric to within ${AGREEMENT_TOLERANCE}`;
+  return `${settings} (hidden size ${card.config?.hidden ?? '?'}), its inputs the pinned Rosetta corpus${slices}`;
 }
 
 // A browser card's stages. marks: this browser's { [cardKey]: { saved?, opened? } }; index:
@@ -91,7 +65,6 @@ export function cardLifecycle(card, { marks = {}, index }) {
   const kind = cardKind(card);
   const record = index.byText.get(JSON.stringify(card)) ?? null;
   const mark = marks[cardKey(card)] ?? {};
-  const metrics = Object.keys(metricValues(card)).length;
   const stages = [];
   const stage = (id, name, state, text) => stages.push({ id, name, state, text: sentence(text) });
 
@@ -111,34 +84,26 @@ export function cardLifecycle(card, { marks = {}, index }) {
 
   let unit = null;
   if (kind === 'recovery') {
-    stage('replicated', 'Recomputed', record ? 'done' : 'pending', record
-      ? 'its counts were recomputed on the published windows and match exactly. Recovery units are checked by recomputation instead of a second volunteer’s run'
-      : 'recovery units are checked by recomputation, exactly, instead of a second volunteer’s run');
+    stage('confirmed', 'Confirmed', record ? 'done' : 'pending', record
+      ? 'the check ran the unit again on the published windows, and every count is the same'
+      : 'the check runs the unit again on the published windows, and records it only if every count is the same');
     stage('counted', 'Combined', record ? 'done' : 'pending', record
       ? `combined with the community’s other recorded recovery units (${plural(index.recovery.length, 'unit')}) into the detection rates on the Recovery tab`
       : 'once recorded, it is combined with the other recorded recovery units into the community detection rates');
   } else {
     unit = record ? index.units.get(unitKey(card)) ?? null : null;
-    const rule = `a different volunteer’s run of unit ${card.unit} on the same data agrees within ${AGREEMENT_TOLERANCE} on every metric (${plural(metrics, 'metric')} here), and more than half of its volunteers’ runs agree`;
-    if (!unit) {
-      stage('replicated', 'Replicated', 'pending', `it counts as replicated once ${rule}`);
-      stage('counted', 'Counted', 'pending', 'replicated units are counted in the community table and in each volunteer’s tally');
-    } else if (unit.status === 'single') {
-      stage('replicated', 'Replicated', 'current', `${plural(unit.runs, 'run')} from one volunteer so far: it counts as replicated once ${rule}`);
-      stage('counted', 'Counted', 'pending', 'listed in the community results as one volunteer’s run, and counted as replicated once it is');
-    } else if (unit.status === 'replicated' && unit.outliers.includes(record.submitted_by)) {
-      const over = spreads([card, ...unit.compared]).filter((w) => w.spread > AGREEMENT_TOLERANCE);
-      stage('replicated', 'Replicated', 'failed', `${possessive(plural(unit.agreeing.length, 'volunteer'))} runs replicate the unit, but this one differs from them by more than ${AGREEMENT_TOLERANCE} on ${over.length} of ${plural(unit.metrics, 'metric')}: ${listed(over)}. That could be a backend difference (${unit.backends.join(', ')}) or a bug`);
-      stage('counted', 'Counted', 'failed', 'the unit is counted as replicated, but not in this volunteer’s tally');
-    } else if (unit.status === 'replicated') {
-      const others = unit.outliers.length;
-      stage('replicated', 'Replicated', 'done', others
-        ? `${unit.agreeing.length} of ${possessive(plural(unit.volunteers.length, 'volunteer'))} runs, this one among them, agree within ${AGREEMENT_TOLERANCE} on all ${plural(unit.metrics, 'metric')} (largest difference ${bits(unit.spread)}). ${others === 1 ? 'The other run differs and isn’t' : `The other ${others} runs differ and aren’t`} counted`
-        : `${possessive(plural(unit.volunteers.length, 'volunteer'))} runs agree within ${AGREEMENT_TOLERANCE} on all ${plural(unit.metrics, 'metric')} (largest difference ${bits(unit.spread)})`);
-      stage('counted', 'Counted', 'done', `counted as a replicated unit in the community table and in each of its ${possessive(plural(unit.agreeing.length, 'volunteer'))} tallies`);
+    const metrics = plural(Object.keys(metricValues(card)).length, 'metric');
+    if (!record) {
+      stage('confirmed', 'Confirmed', 'pending', `the check runs the unit again, and records it only if all ${metrics} match its own to within ${TOLERANCE_TEXT}`);
+      stage('counted', 'Counted', 'pending', 'each recorded unit counts once in the community results, however many volunteers run it');
     } else {
-      stage('replicated', 'Replicated', 'failed', `${possessive(plural(unit.volunteers.length, 'volunteer'))} runs differ by more than ${AGREEMENT_TOLERANCE} on ${unit.over.length} of ${plural(unit.metrics, 'metric')}: ${listed(unit.over)}. That could be a backend difference (${unit.backends.join(', ')}) or a bug`);
-      stage('counted', 'Counted', 'failed', 'listed as disagreeing, so not counted as replicated');
+      // Entries from before the check ran every unit again have no recomputed_within.
+      const rerun = Number.isFinite(record.recomputed_within);
+      stage('confirmed', 'Confirmed', rerun ? 'done' : 'current', rerun
+        ? `the check ran the unit again, and all ${metrics} match its own to within ${TOLERANCE_TEXT}. The largest difference is ${bits(record.recomputed_within)}`
+        : 'recorded before the check ran such units again, so nothing has confirmed its numbers yet');
+      const others = unit.volunteers.length - 1;
+      stage('counted', 'Counted', rerun ? 'done' : 'pending', `counts once in the community results. ${unit.volunteers[0] === record.submitted_by ? `${record.submitted_by} was the first to run it` : `${unit.volunteers[0]} ran it first`}${others ? `, of ${plural(unit.volunteers.length, 'volunteer')}` : ', and nobody else has'}`);
     }
   }
   return { kind, card, record, unit, stages, ...standing(stages) };
@@ -156,8 +121,7 @@ function standing(stages) {
 }
 
 // This browser's cards, what needs doing first first: not submitted, then submitted but not
-// recorded, then recorded but unreplicated, then disagreeing; complete ones last. Newest first
-// within each.
+// recorded, then recorded but unconfirmed; complete ones last. Newest first within each.
 export function sortLifecycles(lifecycles) {
   return [...lifecycles].sort((a, b) => a.rank - b.rank || String(b.card.started).localeCompare(String(a.card.started)));
 }
@@ -271,11 +235,13 @@ export function openShards(status) {
 
 // ---------- what needs doing next ----------
 
-const UNIT_LIST = 5;
+// How many recovery units make every detection rate known to within 10 points: each unit hides 18
+// signals per class and strength, and a 95% interval at a rate of one half is that narrow from 96.
+export const RECOVERY_GOAL = 6;
 
 // The work that would move contributions along, most useful first: the pilot's missing shard
-// coverage and volunteers, then units with one volunteer's run (unreplicated), then units whose
-// runs disagree, then this browser's cards that aren't submitted. Each: { id, text }.
+// coverage and volunteers, then recovery units, whose counts add up, then this browser's cards that
+// aren't submitted. Each: { id, text }.
 export function nextSteps({ index = null, pilot = null, awaiting = {} } = {}) {
   const steps = [];
   if (pilot) {
@@ -288,16 +254,9 @@ export function nextSteps({ index = null, pilot = null, awaiting = {} } = {}) {
     if (need > 0) steps.push({ id: 'pilot-volunteers', text: `Checkpoint pilot, round ${round}: a merge needs eligible contributions from ${plural(need, 'more volunteer')} (${pilot.open.volunteers} of ${pilot.rules.min_volunteers} so far).` });
   }
   if (index) {
-    const units = [...index.units.values()];
-    const single = units.filter((u) => u.status === 'single');
-    if (single.length) {
-      const names = single.slice(0, UNIT_LIST).map((u) => `${u.spec} #${u.unit}`);
-      const more = single.length > UNIT_LIST ? ` and ${plural(single.length - UNIT_LIST, 'more')}` : '';
-      steps.push({ id: 'unreplicated', text: `${plural(single.length, 'unit has', 'units have')} one volunteer’s run and no replication yet: ${list(names)}${more}. Running one of them yourself replicates it if your run agrees.` });
-    }
-    const disagree = units.filter((u) => u.status === 'disagree');
-    if (disagree.length) {
-      steps.push({ id: 'disagree', text: `${plural(disagree.length, 'unit’s runs disagree', 'units’ runs disagree')} by more than ${AGREEMENT_TOLERANCE}: ${list(disagree.slice(0, UNIT_LIST).map((u) => `${u.spec} #${u.unit}`))}. The unit counts as replicated once more than half of its volunteers’ runs agree.` });
+    const units = new Set(index.recovery.filter((r) => r.card.spec === RECOVERY_SPEC).map((r) => r.card.unit)).size;
+    if (units < RECOVERY_GOAL) {
+      steps.push({ id: 'recovery-units', text: `Recovery units: ${units} of ${RECOVERY_GOAL} recorded. Each new unit number hides different signals and takes a few seconds on the Recovery tab, and ${RECOVERY_GOAL} together put every detection rate within about 10 points.` });
     }
   }
   const unsent = Object.entries(awaiting).filter(([, n]) => n > 0);

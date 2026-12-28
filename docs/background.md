@@ -186,16 +186,14 @@ BOINC.
 
 **Browser first.** The [Live Lab](https://davidmdrpi.github.io/EIatHome/) is a static site
 (GitHub Pages) that runs work units in a Web Worker with TensorFlow.js, on WebAssembly, WebGPU
-or WebGL. Each unit is fully determined by its number, so anyone can re-run it: recomputation and
-replication are how results are checked. Signals come either from in-browser generators or from **micro-slices**,
+or WebGL. Each unit is fully determined by its number, so anyone can re-run it, and that's how
+results are checked. Signals come either from in-browser generators or from **micro-slices**,
 16 KB windows of real data cut by [`tools/extract_slices.py`](../tools/extract_slices.py), so
 nobody downloads a multi-gigabyte file. Results are small JSON cards that volunteers download or
 submit as a pre-filled GitHub issue. A GitHub Action checks each card against its spec, runs its
-unit again when that's quick enough (Track A and recovery units), and adds it to the community
-results shown in the Live Lab, where a unit counts as replicated once two or more volunteers'
-runs, a majority, agree. The Live Lab's Contributions tab shows where each contribution
-stands and why: the checks it passed or failed, its replication, and for the checkpoint pilot
-its merge. There's no server to run or pay for.
+unit again, and adds it to the community results shown in the Live Lab only if the two match. The
+Live Lab's Contributions tab shows where each contribution stands and why: the checks it passed or
+failed, and for the checkpoint pilot its replication and its merge. There's no server to run or pay for.
 
 The first browser work unit, `track-a/v0`, replicates the Hello, Voyager notebook. The second,
 `recovery/v1`, hides synthetic signals in real off-source data and measures which ones the
@@ -223,8 +221,10 @@ OpenDiLoCo) is a stretch goal for later.
 - The Live Lab runs inside the browser's sandbox, with no access to your files beyond the
   ones you choose to load.
 - It has no analytics or accounts and makes no requests except for its own files.
-- Results leave your browser only if you download or submit them. A result card contains the
-  unit, its settings, the compute backend and the metrics, and nothing about you or your machine.
+- Results leave your browser only if you download or submit them. A result card holds the unit, its
+  settings, the compute backend, the metrics, when the run started and how long it took. The run time
+  hints at how fast your computer is.
+- A submitted card is public, with your GitHub username.
 - Closing the tab stops all work.
 - If we add BOINC later, those work units will run sandboxed, with volunteers controlling
   limits and schedules through the BOINC client.

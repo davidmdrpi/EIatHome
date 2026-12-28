@@ -8,11 +8,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { ANCHOR, anchorLayout, anchorTheta0, buildTheta0, flatten, layoutBounds, layoutProblems, parametersSha256, peakFrames, peakTokens, unflatten } from '../web/js/anchor.js';
-import { MAX_CARD_BYTES, MAX_ISSUE_URL, issueLink, summarize, validateCard } from '../web/js/community.js';
+import { MAX_CARD_BYTES, MAX_ISSUE_URL, issueLink, summarize, validateCard, verifyMergeCard } from '../web/js/community.js';
 import {
   ARMS,
   MERGES,
-  MERGES_V1,
+  MERGE_SPEC,
   MERGE_TARGETS,
   MERGE_V1_TARGETS,
   addDelta,
@@ -21,8 +21,6 @@ import {
   cosine,
   dare,
   expectedSummary,
-  mergeCard,
-  mergeCardV1,
   mergeConfig,
   mergeConfigV1,
   mergeDeltas,
@@ -33,6 +31,7 @@ import {
   ties,
   trim,
   unigramBits,
+  v0Card,
   validateMergeCard,
   weightedSum,
 } from '../web/js/merge.js';
@@ -42,6 +41,7 @@ import { C, T, normalise, rosettaSymbols } from '../web/js/signals.js';
 import { SPLITS, targetCount } from '../web/js/trackb.js';
 import { rosettaSplits } from '../web/js/trackb-splits.js';
 import { ROSETTA_CORPUS } from '../web/js/workunits.js';
+import { makeCard, makeMergeCard, makeMergeCardV1 } from './fixtures.mjs';
 
 const close = (a, b, tolerance = 1e-6) => Math.abs(a - b) <= tolerance;
 
@@ -239,44 +239,6 @@ test('v1’s seeds arm is v0’s unit, and its shards cut the training text into
 
 // ---------- cards ----------
 
-// A card as the engine makes it, with plausible synthetic scores.
-function makeMergeCard(unit, { shift = 0, started = '2026-10-31T00:00:00.000Z' } = {}) {
-  const expected = expectedSummary(mergeConfig(unit));
-  const seeds = [2.31, 2.33, 2.3, 2.32].map((test, i) => ({ test: test + shift, validation: 1.98 + i / 100 + shift, bestEpoch: 15 + i }));
-  const merge = (test) => ({ test: test + shift, validation: test - 0.3 + shift });
-  const results = {
-    targets: MERGE_TARGETS,
-    theta0: 5.7149,
-    unigram: expected.unigram,
-    seeds,
-    merges: { average: merge(2.3), dare_average: merge(3.8), ties: merge(3.6), dare_ties: merge(55.2) },
-    stats: { payloadBytes: expected.payloadBytes, sparsity: { dare_kept: expected.dareKept, average: 0.94, dare_average: 0.31, ties: 0.26, dare_ties: 0.31 }, signs: { agree: 0.87, ties_conflicts: 0.0002, cosine: 0.96 } },
-  };
-  return mergeCard(unit, results, { backend: 'wasm', tfjs: '4.22.0', seconds: 19.6, started });
-}
-
-// A v1 card as the engine makes it, with plausible synthetic scores.
-function makeMergeCardV1(unit, { shift = 0, started = '2026-10-31T00:00:00.000Z' } = {}) {
-  const config = mergeConfigV1(unit);
-  const arm = (name, base) => {
-    const expected = expectedSummary(armConfig(config, name));
-    const merges = { average: base - 0.04, dare_average: 3.9, ties: 2.8, dare_ties: 42, dare_ties_all: 3.88 };
-    return {
-      workers: [0, 1, 2, 3].map((i) => ({ test: base + i / 50 + shift, validation: base - 0.4 + i / 100 + shift, bestEpoch: 10 + i })),
-      merges: Object.fromEntries(MERGES_V1.map((m) => [m, { test: merges[m] + shift, validation: merges[m] - 0.3 + shift }])),
-      stats: { payloadBytes: expected.payloadBytes, sparsity: { dare_kept: expected.dareKept, average: 0.94, dare_average: 0.32, ties: 0.4, dare_ties: 0.32, dare_ties_all: 0.32 }, signs: { agree: 0.6, ties_conflicts: 0.01, cosine: 0.69 } },
-    };
-  };
-  const results = {
-    targets: MERGE_V1_TARGETS,
-    theta0: 5.7149,
-    unigram: expectedSummary(armConfig(config, 'seeds')).unigram,
-    warm: { test: 2.7072, validation: 2.4244, bestEpoch: 3 },
-    arms: { seeds: arm('seeds', 2.3), shards: arm('shards', 2.5), warm_shards: arm('warm_shards', 2.51) },
-  };
-  return mergeCardV1(unit, results, { backend: 'wasm', tfjs: '4.22.0', seconds: 53.2, started });
-}
-
 test('a v1 merge card validates, fits an issue link, and is rejected when it doesn’t match its spec', () => {
   const card = makeMergeCardV1(7);
   assert.deepEqual(validateCard(card), []);
@@ -373,19 +335,44 @@ test('merge cards that don’t match their spec are rejected', () => {
   assert.deepEqual(validateMergeCard(makeMergeCard(7, { shift: 40 })), [], 'a merge that costs far more than log2(k) is still a result');
 });
 
-test('merge units are replicated per unit, apart from Track A’s units of the same number', async () => {
-  const { makeCard } = await import('./fixtures.mjs');
-  const run = (issue, by, card) => ({ issue, submitted_by: by, card });
+test('merge units are counted per spec and unit, apart from Track A’s units of the same number', async () => {
+  const run = (issue, by, card, apart) => ({ issue, submitted_by: by, card, ...(apart === undefined ? {} : { recomputed_within: apart }) });
   const { units } = summarize([
-    run(1, 'alice', makeMergeCard(4)),
-    run(2, 'bob', makeMergeCard(4, { shift: 0.01 })),
+    run(1, 'alice', makeMergeCard(4), 0),
+    run(2, 'bob', makeMergeCard(4, { shift: 0.01 }), 0.01),
     run(3, 'carol', makeMergeCard(5)),
-    run(4, 'dave', makeMergeCard(5, { shift: 0.1 })),
-    run(5, 'erin', await makeCard(4)),
-    run(6, 'frank', makeMergeCardV1(4)),
-    run(7, 'grace', makeMergeCardV1(4, { shift: 0.01 })),
+    run(5, 'erin', await makeCard(4), 0),
+    run(6, 'frank', makeMergeCardV1(4), 0),
   ]);
-  assert.deepEqual(units.map((u) => [u.spec, u.unit, u.status]), [['track-a/v0', 4, 'single'], ['trackb-merge/v0', 4, 'replicated'], ['trackb-merge/v0', 5, 'disagree'], ['trackb-merge/v1', 4, 'replicated']]);
+  assert.deepEqual(units.map((u) => [u.spec, u.unit, u.volunteers, u.confirmed, u.apart]), [
+    ['track-a/v0', 4, ['erin'], true, 0], ['trackb-merge/v0', 4, ['alice', 'bob'], true, 0.01], ['trackb-merge/v0', 5, ['carol'], false, null], ['trackb-merge/v1', 4, ['frank'], true, 0],
+  ]);
+});
+
+test('a v1 card holds the v0 card of the same unit as its seeds', () => {
+  const v1 = makeMergeCardV1(7);
+  const v0 = v0Card(v1);
+  assert.deepEqual(validateCard(v0), []);
+  assert.equal(v0.spec, MERGE_SPEC);
+  assert.deepEqual([v0.metrics.test_bits.seeds, v0.metrics.test_bits.dare_ties, v0.payload_bytes], [v1.metrics.seeds.test.workers, v1.metrics.seeds.test.dare_ties, v1.arms.seeds.payload_bytes]);
+});
+
+test('a merge card must match a recomputation of its unit, broken merges within 10%', () => {
+  for (const make of [makeMergeCard, makeMergeCardV1]) {
+    const truth = make(7);
+    assert.deepEqual(verifyMergeCard(make(7, { shift: 0.01 }), truth), []);
+    assert.match(verifyMergeCard(make(7, { shift: 0.3 }), truth).join(' '), /metric\(s\) differ from a recomputation of this unit by more than 0\.02 or 2%/);
+    // A merge that broke the model scores tens of bits, and a GPU's last digits move it by a few percent.
+    const at = (card) => card.metrics.test_bits ?? card.metrics.shards.test;
+    const near = make(7);
+    at(near).dare_ties *= 1.04;
+    assert.deepEqual(verifyMergeCard(near, truth), []);
+    at(near).dare_ties = at(truth).dare_ties * 1.12;
+    assert.match(verifyMergeCard(near, truth).join(' '), /^1 metric\(s\).*dare_ties/);
+    const targets = make(7);
+    targets.targets = { ...targets.targets, test: 1 };
+    assert.match(verifyMergeCard(targets, truth).join(' '), /settings or inputs/);
+  }
 });
 
 test('the ingestion script records a valid merge card and rejects a tampered one', () => {
@@ -396,7 +383,7 @@ test('the ingestion script records a valid merge card and rejects a tampered one
     const output = join(dir, 'output.txt');
     writeFileSync(event, JSON.stringify({ issue: { number, user: { login }, created_at: '2026-10-31T01:00:00Z', body: `Result card.\n\n\`\`\`json\n${JSON.stringify(card)}\n\`\`\`\n` } }));
     writeFileSync(output, '');
-    spawnSync(process.execPath, ['tools/ingest_result.mjs', event, comment, join(dir, 'results.json'), 'web/data/slices'], { env: { ...process.env, GITHUB_OUTPUT: output }, encoding: 'utf8' });
+    spawnSync(process.execPath, ['tools/ingest_result.mjs', event, comment, join(dir, 'results.json'), 'web/data/slices'], { env: { ...process.env, EIATHOME_RUN_UNIT: 'tests/fake_run_unit.mjs', GITHUB_OUTPUT: output }, encoding: 'utf8' });
     return { status: readFileSync(output, 'utf8').trim(), comment: readFileSync(comment, 'utf8') };
   };
   const accepted = ingest(40, 'alice', makeMergeCard(9));
@@ -404,7 +391,7 @@ test('the ingestion script records a valid merge card and rejects a tampered one
   const v1 = ingest(39, 'alice', makeMergeCardV1(9));
   assert.equal(v1.status, 'status=accepted', 'a v1 unit is another unit');
   assert.match(v1.comment, /Unit 9 \(`trackb-merge\/v1`, wasm\) is recorded/);
-  assert.match(accepted.comment, /Unit 9 \(`trackb-merge\/v0`, wasm\) is recorded[\s\S]*1 run\(s\) from 1 volunteer/);
+  assert.match(accepted.comment, /Unit 9 \(`trackb-merge\/v0`, wasm\) is recorded[\s\S]*So the result is confirmed\.\n\nYou're the first to run this unit/);
   const tampered = makeMergeCard(9, { shift: 0.01 });
   tampered.config.ties_keep = 0.5;
   const rejected = ingest(41, 'bob', tampered);
@@ -422,8 +409,12 @@ test('the ingestion script records a valid merge card and rejects a tampered one
   assert.equal(again.status, 'status=duplicate');
   assert.match(again.comment, /already submitted unit 9/);
 
-  // Two volunteers with identical metrics but impossible payload sizes don't replicate: the
-  // second card is rejected.
+  // Scores nobody computed are refused, though the card's form is right: the check runs the unit.
+  const forged = ingest(46, 'mallory', makeMergeCardV1(9, { shift: -0.5, started: '2026-10-31T06:00:00.000Z' }));
+  assert.equal(forged.status, 'status=rejected');
+  assert.match(forged.comment, /differ from a recomputation of this unit/);
+
+  // So are impossible payload sizes.
   const sizes = makeMergeCard(9, { started: '2026-10-31T04:00:00.000Z' });
   sizes.payload_bytes = [1, 1, 1, 1];
   assert.equal(ingest(44, 'carol', sizes).status, 'status=rejected');
@@ -435,5 +426,5 @@ test('the ingestion script records a valid merge card and rejects a tampered one
   assert.match(refused.comment, /arms\.shards. must be an object/);
   const stored = JSON.parse(readFileSync(join(dir, 'results.json'), 'utf8')).results;
   assert.deepEqual(stored.map((r) => [r.issue, r.submitted_by]), [[39, 'alice'], [40, 'alice']]);
-  assert.deepEqual(summarize(stored).units.map((u) => [u.spec, u.unit, u.runs, u.status]), [['trackb-merge/v0', 9, 1, 'single'], ['trackb-merge/v1', 9, 1, 'single']]);
+  assert.deepEqual(summarize(stored).units.map((u) => [u.spec, u.unit, u.runs, u.confirmed]), [['trackb-merge/v0', 9, 1, true], ['trackb-merge/v1', 9, 1, true]]);
 });

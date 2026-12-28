@@ -9,10 +9,10 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { MAX_ISSUE_URL, extractCard, submissionText, validateCard, verifyLabCard } from '../web/js/community.js';
+import { MAX_ISSUE_URL, extractCard, submissionText, validateCard, verifyLabCard, verifyMergeCard } from '../web/js/community.js';
 import { matchedSize, matchedTokenWidth, parameterCount, tokenParameterCount } from '../web/js/models.js';
 import { parseRecoveryWindows, recoveryCard, recoveryConfig, runRecoveryUnit, verifyRecoveryCard } from '../web/js/recovery.js';
-import { RESULT_CARD_VERSION } from '../web/js/workunits.js';
+import { RESULT_CARD_VERSION, SPEC } from '../web/js/workunits.js';
 import { describeSample, sampleTitle } from '../web/js/sample.js';
 import { describeDataset } from '../web/js/slices.js';
 import { sessions } from '../web/js/splits.js';
@@ -93,9 +93,9 @@ async function runUnit(page, unit) {
   return card;
 }
 
-// A Track A unit run again as the ingestion workflow does, in Node.
-const TRACK_A = fileURLToPath(new URL('../tools/track_a_unit.mjs', import.meta.url));
-const recompute = async (unit) => JSON.parse((await promisify(execFile)(process.execPath, [TRACK_A, String(unit)])).stdout.trim().split('\n').pop());
+// A Track A or merge unit run again as the ingestion workflow does, in Node.
+const RUN_UNIT = fileURLToPath(new URL('../tools/run_unit.mjs', import.meta.url));
+const recompute = async (unit, spec = SPEC) => JSON.parse((await promisify(execFile)(process.execPath, [RUN_UNIT, spec, String(unit)])).stdout.trim().split('\n').pop());
 
 test('HTML in slice metadata is displayed literally, never run', async () => {
   const { page, errors } = await openLab();
@@ -409,7 +409,7 @@ async function runMergeUnit(page, unit) {
   return card;
 }
 
-test('a merge unit trains three sets of workers from the anchor, merges each, replicates, and its card passes ingestion’s checks', async () => {
+test('a merge unit trains three sets of workers from the anchor, merges each, and its card passes ingestion’s checks, a second run in Node included', async () => {
   const { page, errors } = await openLab();
   const card = await runMergeUnit(page, 1);
   assert.equal(card.spec, 'trackb-merge/v1');
@@ -435,8 +435,10 @@ test('a merge unit trains three sets of workers from the anchor, merges each, re
   assert.ok(href.length <= MAX_ISSUE_URL, `${href.length} characters`);
   assert.deepEqual(extractCard(new URL(href).searchParams.get('body')), card);
 
-  // The same unit gives the same card on the same backend: that's what replication checks.
-  const again = await runMergeUnit(page, 1);
+  // The same unit gives the same card on the same backend, here and in the check's own run in Node.
+  const [again, rerun] = await Promise.all([runMergeUnit(page, 1), recompute(1, card.spec)]);
+  assert.deepEqual(verifyMergeCard(card, rerun), []);
+  assert.deepEqual(rerun.metrics, card.metrics);
   assert.deepEqual(again.metrics, card.metrics);
   assert.deepEqual([again.arms, again.warm_best_epoch], [card.arms, card.warm_best_epoch]);
 
@@ -568,7 +570,7 @@ test('a card from a real work unit passes the checks the ingestion workflow runs
   await page.close();
 });
 
-test('a unit run on WebGL gives the metrics WebAssembly does, so it can be recomputed and replicated', async () => {
+test('a unit run on WebGL gives the metrics WebAssembly does, so a card from a GPU passes the check', async () => {
   // Its own browser: headless Chromium offers WebGL in software only when asked.
   const gl = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   try {
@@ -623,16 +625,16 @@ test('a card too long for a link is put on the clipboard, for an issue with a js
 });
 
 test('community results are summarized, with volunteer names shown as text', async () => {
-  const run = async (issue, by, unit, shift = 0) => ({ issue, submitted_by: by, submitted_at: '2026-10-26T01:00:00Z', card: await makeCard(unit, { shift }) });
-  const results = [await run(21, 'alice', 4), await run(22, 'bob', 4, 0.01), await run(23, '<b>eve</b>', 5)];
+  const run = async (issue, by, unit, more) => ({ issue, submitted_by: by, submitted_at: '2026-10-26T01:00:00Z', ...more, card: await makeCard(unit) });
+  const results = [await run(21, 'alice', 4, { recomputed_within: 0 }), await run(22, 'bob', 4, { recomputed_within: 0.0104 }), await run(23, '<b>eve</b>', 5)];
   overrides.set('/data/community_results.json', JSON.stringify({ format: 'eiathome-community-results', version: 1, results }));
   try {
     const { page, errors } = await openLab();
     await page.click('.tabs button[data-tab="units"]');
     await page.waitForFunction(() => !document.getElementById('community-tables').hidden, null, { timeout: 10000 });
-    assert.match(await page.textContent('#community-status'), /3 result cards for 2 units from 3 volunteers\. 1 of 2 units replicated/);
+    assert.match(await page.textContent('#community-status'), /^3 result cards for 2 units from 3 volunteers\. The check’s own run confirms 1 of 2 units\.$/);
     const units = await page.$$eval('#community-units tbody tr', (trs) => trs.map((tr) => [...tr.cells].map((td) => td.textContent)));
-    assert.deepEqual(units.map((u) => [u[0], u[6]]), [['4', 'Replicated'], ['5', 'One volunteer so far']]);
+    assert.deepEqual(units.map((u) => [u[0], u[3], u[4]]), [['4', 'Yes (largest difference 0.0104)', '2'], ['5', 'Not yet', '1']]);
     const names = await page.$$eval('#community-volunteers tbody tr td:first-child', (tds) => tds.map((td) => td.textContent));
     assert.ok(names.includes('<b>eve</b>'));
     assert.equal(await page.locator('#community-volunteers b').count(), 0);
@@ -678,7 +680,7 @@ test('a recovery unit runs in the browser, and its card passes the checks ingest
   await page.close();
 });
 
-test('community recovery units are combined once per unit, apart from the replicated units', async () => {
+test('community recovery units are combined once per unit, apart from the other units', async () => {
   const data = await recoveryWindows();
   const run = (issue, by, unit, spec) => ({ issue, submitted_by: by, submitted_at: '2026-10-27T01:00:00Z', card: recoveryCard(unit, runRecoveryUnit(unit, data, { spec }).results, { seconds: 0.6, started: '2026-10-27T00:00:00.000Z', spec }) });
   const results = [run(31, 'alice', 3), run(32, 'bob', 3), run(33, '<b>eve</b>', 8), run(34, 'dan', 5, 'recovery/v0')];
@@ -695,7 +697,7 @@ test('community recovery units are combined once per unit, apart from the replic
     assert.match(found[0][1], / of 536: /, 'false alarms among both units’ empty windows');
     await page.waitForFunction(() => /flags \d+ of the 1,024 windows/.test(document.getElementById('rc-empty-note').textContent), null, { timeout: 30000 });
     await page.click('.tabs button[data-tab="units"]');
-    assert.match(await page.textContent('#community-status'), /No community results yet/, 'recovery cards are not replicated units');
+    assert.match(await page.textContent('#community-status'), /No community results yet/, 'recovery cards are listed on their own tab');
     assert.deepEqual(errors, []);
     await page.close();
   } finally {
@@ -1127,14 +1129,13 @@ test('the Contributions tab shows every entry’s stages, what decided them, and
   pilot.exclusions[0].reason = ATTACK;
   frank.why = ATTACK;
   frank.exclusion.reason = ATTACK;
-  const [single, apart, together, unsent, opened] = await Promise.all([
-    makeCard(7), makeCard(8), makeCard(9), makeCard(12, { started: '2026-10-29T00:00:00.000Z' }), makeCard(13, { started: '2026-10-30T00:00:00.000Z' }),
+  const [old, together, unsent, opened] = await Promise.all([
+    makeCard(7), makeCard(9), makeCard(12, { started: '2026-10-29T00:00:00.000Z' }), makeCard(13, { started: '2026-10-30T00:00:00.000Z' }),
   ]);
   const recorded = (issue, by, card) => ({ issue, submitted_by: by, submitted_at: '2026-10-28T00:00:00Z', card_sha256: String(issue), card });
   const results = [
-    recorded(50, 'alice', single),
-    recorded(51, 'alice', apart), recorded(52, 'bob', await makeCard(8, { shift: 0.5, backend: 'webgl' })),
-    recorded(53, 'alice', together), recorded(54, 'bob', await makeCard(9, { shift: 0.01 })),
+    recorded(50, 'alice', old), // before the check ran such units again
+    { ...recorded(53, 'alice', together), recomputed_within: 0 }, { ...recorded(54, 'bob', await makeCard(9, { shift: 0.01 })), recomputed_within: 0.01 },
   ];
   overrides.set('/data/pilot_status.json', JSON.stringify(pilot));
   overrides.set('/data/community_results.json', JSON.stringify({ format: 'eiathome-community-results', version: 1, results }));
@@ -1144,18 +1145,17 @@ test('the Contributions tab shows every entry’s stages, what decided them, and
       localStorage.setItem('eiathome.contributionMarks', JSON.stringify(marks));
     };
     const marks = { [`${opened.spec}#${opened.unit}@${opened.started}`]: { opened: '2026-10-30T01:00:00.000Z' } };
-    const { page, errors } = await openLab(seed, [[opened, unsent, single, together], marks]);
+    const { page, errors } = await openLab(seed, [[opened, unsent, old, together], marks]);
     await page.click('.tabs button[data-tab="contributions"]');
-    await page.waitForFunction(() => /5 result cards recorded/.test(document.getElementById('ct-status').textContent) && /ledger: 11 events/.test(document.getElementById('ct-status').textContent), null, { timeout: 30000 });
+    await page.waitForFunction(() => /3 result cards recorded/.test(document.getElementById('ct-status').textContent) && /ledger: 11 events/.test(document.getElementById('ct-status').textContent), null, { timeout: 30000 });
     assert.match(await page.textContent('#ct-status'), /4 result cards kept in this browser\.$/);
 
-    // What would help next: missing shard coverage, then volunteers, unreplicated units, disagreeing units, unsubmitted cards.
-    assert.deepEqual(await page.$$eval('#ct-next li', (lis) => lis.map((li) => li.dataset.step)), ['pilot-shards', 'pilot-volunteers', 'unreplicated', 'disagree', 'unsubmitted']);
+    // What would help next: missing shard coverage, then volunteers, recovery units, unsubmitted cards.
+    assert.deepEqual(await page.$$eval('#ct-next li', (lis) => lis.map((li) => li.dataset.step)), ['pilot-shards', 'pilot-volunteers', 'recovery-units', 'unsubmitted']);
     const next = await page.$$eval('#ct-next li', (lis) => lis.map((li) => li.textContent));
     assert.match(next[0], /^Checkpoint pilot, round 3: shards 2, 3 and 5 have no contribution yet\./);
-    assert.match(next[2], /track-a\/v0 #7\. Running one of them yourself replicates it/);
-    assert.match(next[3], /track-a\/v0 #8\./);
-    assert.equal(next[4], 'In this browser, 1 Track A work unit is computed but not submitted.');
+    assert.match(next[2], /^Recovery units: 0 of 6 recorded\./);
+    assert.equal(next[3], 'In this browser, 1 Track A work unit is computed but not submitted.');
 
     // The pilot: its rules, the open round's shards (least covered first), each contribution's stages.
     assert.match(await page.textContent('#ct-pilot-summary'), /^The current model is round 2 \(222222222222…\)\. Round 3 is open to shards 2, 3, 4, 5\. 6 contributions recorded, 3 merged into the current model; 2 merges run, 1 rollback\.$/);
@@ -1186,21 +1186,20 @@ test('the Contributions tab shows every entry’s stages, what decided them, and
     assert.doesNotMatch(await page.textContent('#ct-rounds .entry:last-child'), /Excluded from later merges since/, 'a rolled-back round holds nothing now');
     assert.equal(await page.getAttribute('#ct-pilot-rejected', 'href'), 'https://github.com/davidmdrpi/EIatHome/issues?q=label%3Acheckpoint-rejected');
 
-    // Recorded result cards: unreplicated first, then disagreeing, then replicated, with what decides each.
-    const units = await page.$$eval('#ct-units tbody tr', (trs) => trs.map((tr) => [tr.cells[0].textContent, tr.dataset.status, tr.cells[4].textContent]));
-    assert.deepEqual(units.map(([unit, status]) => [unit, status]), [['track-a/v0 #7', 'single'], ['track-a/v0 #8', 'disagree'], ['track-a/v0 #9', 'replicated']]);
-    assert.match(units[0][2], /^Needs a different volunteer’s run within 0\.02 on all \d+ metrics$/);
-    assert.match(units[1][2], /^Apart by more than 0\.02 on \d+ of \d+ metrics: /);
-    assert.match(units[2][2], /^Agree within 0\.02 on all \d+ metrics \(largest difference 0\.0100\)$/);
+    // Recorded result cards: unconfirmed first, and who ran each beside what confirms it.
+    const units = await page.$$eval('#ct-units tbody tr', (trs) => trs.map((tr) => [tr.cells[0].textContent, tr.dataset.confirmed, tr.cells[2].textContent, tr.cells[3].textContent]));
+    assert.deepEqual(units.map(([unit, confirmed, , volunteers]) => [unit, confirmed, volunteers]), [['track-a/v0 #7', 'false', '1'], ['track-a/v0 #9', 'true', '2']]);
+    assert.match(units[0][2], /^Not yet: recorded before the check ran such units again$/);
+    assert.match(units[1][2], /^Yes: all \d+ metrics match \(largest difference 0\.0100\)$/);
 
     // This browser's cards: what needs doing first.
     const cards = await page.$$eval('#ct-cards .card-group[data-kind="lab"] .entry', (es) => es.map((e) => [Number(e.dataset.unit), e.dataset.stage, e.dataset.state]));
-    assert.deepEqual(cards, [[13, 'submitted', 'current'], [12, 'submitted', 'current'], [7, 'replicated', 'current'], [9, 'counted', 'done']]);
+    assert.deepEqual(cards, [[13, 'submitted', 'current'], [12, 'submitted', 'current'], [7, 'confirmed', 'current'], [9, 'counted', 'done']]);
     assert.match(await page.textContent('#ct-cards .entry[data-unit="13"] li[data-stage="submitted"]'), /^SubmittedNowOpened as a GitHub issue on 2026-10-30: it’s submitted once you post that issue\./);
     assert.deepEqual(await stagesOf(page, '#ct-cards .entry[data-unit="7"]'),
-      [['computed', 'done'], ['submitted', 'done'], ['validated', 'done'], ['replicated', 'current'], ['counted', 'pending']]);
+      [['computed', 'done'], ['submitted', 'done'], ['validated', 'done'], ['confirmed', 'current'], ['counted', 'pending']]);
     assert.match(await page.textContent('#ct-cards .entry[data-unit="7"]'), /As issue #50, by alice\..*Recorded in the community results: its settings are unit 7’s in track-a\/v0/);
-    assert.match(await page.textContent('#ct-cards .entry[data-unit="9"]'), /2 volunteers’ runs agree within 0\.02 on all \d+ metrics/);
+    assert.match(await page.textContent('#ct-cards .entry[data-unit="9"]'), /The check ran the unit again, and all \d+ metrics match its own.*Counts once in the community results\. alice was the first to run it, of 2 volunteers\./);
     await page.click('#ct-cards .card-group[data-kind="lab"] header button');
     assert.equal(await page.isVisible('#review'), true, 'the group’s button opens the review, to submit');
 

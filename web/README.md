@@ -40,7 +40,7 @@ browsers don't run module workers from `file://` URLs.
 | `js/splits.js` | Groups a real family's slices into observing sessions and keeps training and evaluation on different sessions |
 | `js/workunits.js` | Versioned work-unit specs (`track-a/v0`; the recovery and merge specs live in `js/recovery.js` and `js/merge.js`). A `track-a/v0` unit reads only the slices of its spec's families (`specSlices`), so slices of later families leave its inputs and dataset id alone |
 | `js/contributions.js` | What became of the result cards computed in this browser (computed here, saved to a file, opened on GitHub, accepted into the community results), and the rule for keeping them: a card is dropped to make room only if it's accepted or saved |
-| `js/lifecycle.js` | The Contributions tab's stages and criteria, with no DOM: each browser card (computed, submitted, validated, replicated or recomputed, counted) against the community results, each checkpoint-pilot contribution (submitted, validated, replicated, merged) and each merge from `data/pilot_status.json`, and what would help next |
+| `js/lifecycle.js` | The Contributions tab's stages and criteria, with no DOM: each browser card (computed, submitted, validated, confirmed, counted) against the community results, each checkpoint-pilot contribution (submitted, validated, replicated, merged) and each merge from `data/pilot_status.json`, and what would help next |
 | `js/format.js` | Formatting shared by the panels: numbers that never read `-0.00`, and a family's possessive (`SETI targets’`, `Voyager 1’s`) |
 | `js/skymap.js` | The Observatory viewport: a sky map on a canvas (stereographic projection, so stars stay round at any zoom). Slews along great circles to each signal's pointing, zooms from 60° to the 2° around the telescope beam with a computation's progress (a random sample instead gets a flight: out to a 35° view of its part of the sky with the constellations showing, then into the beam, which stays framed while the tracks run; the reticle names the target and frequency, "Tau Ceti · 3.29 GHz"), and draws its live effects: wavefronts for Track A and B, and the 1,024-window grid for recovery units. Observatory mode fills the window and can keep running work units. A running job stays on the target whose data it uses, and the HUD names that data. The coordinate math has no DOM dependencies, so tests run it in Node |
 | `js/skylocator.js` | The viewport's map of the whole sky (Hammer's equal-area projection): every place there's data from, those the selected signal uses lit, and the main map's view shaded, or ringed once it's too small to see. Also the main map's scale bar. The projection has no DOM dependencies |
@@ -101,12 +101,12 @@ the expected merge where the workers agree in sign and the trim removes no survi
 when they disagree, or when trimming after the drop removes survivors), and that a
 malformed value anywhere in a card is rejected, never thrown on.
 `tests/community.test.mjs` checks card validation (impossible values and fields the spec doesn't
-define are refused), replication by majority and the ingestion script, whose Track A recomputation
-`tests/fake_track_a_unit.mjs` stands in for, and `tests/ingest_issues.test.mjs` runs the ingestion driver against a local git
-remote and a fake `gh`. `tests/lifecycle.test.mjs` checks the Contributions tab's stages: a card
-from computed to submitted as the browser's marks say, recorded cards single, replicated or
-disagreeing (naming the metrics apart) as their unit's runs are, recovery cards recomputed and
-combined, the order cards are listed in, each pilot contribution's gate, replication and merge
+define are refused), that only the check's own run confirms a unit and a copied card doesn't, and the
+ingestion script, whose recomputation of Track A and merge units `tests/fake_run_unit.mjs` stands in
+for. `tests/ingest_issues.test.mjs` runs the ingestion driver against a local git remote and a fake
+`gh`. `tests/lifecycle.test.mjs` checks the Contributions tab's stages: a card from computed to
+submitted as the browser's marks say, recorded cards confirmed by the check's own run or not yet,
+recovery cards recomputed and combined, the order cards are listed in, each pilot contribution's gate, replication and merge
 with their numbers (from `tests/fixtures/pilot_status.json`, whose shape a Python test checks
 against the export), and what would help next. `tests/format.test.mjs` checks that a value that
 rounds to zero never reads `-0.00`, plural possessives, and the split names Track A and Track B
@@ -133,7 +133,7 @@ headless Chromium. It checks that:
 - a Track A unit run on the page, on WebAssembly or WebGL, gives a card that matches the ingestion
   workflow's recomputation in Node;
 - a recovery unit run on the page gives a card that ingestion's checks accept, recomputation
-  included, and community recovery units are combined once per unit, apart from the replicated
+  included, and community recovery units are combined once per unit, apart from the other
   units;
 - the viewport slews to a signal's pointing, and clicking a beacon selects its signal;
 - one click on **Random sky sample & analyze** picks a published slice, selects its family,
@@ -165,8 +165,8 @@ headless Chromium. It checks that:
   targets’", "Blind windows’"), and no gain reads `-0.00`;
 - the Contributions tab lists the next steps (missing shard coverage first), each pilot
   contribution's stages with its gate, replication and weight (unreplicated first), each merge
-  with its shard weights and a rollback, the recorded units in replication order with what
-  decides each, and this browser's cards by what they need, treating maintainers' text as text;
+  with its shard weights and a rollback, the recorded units, unconfirmed first, with what confirms
+  each and who ran it, and this browser's cards by what they need, treating maintainers' text as text;
   with the published status it shows the open round and its four uncovered shards, and a status
   it can't read is reported, not shown.
 
@@ -237,11 +237,13 @@ criterion that decides it and the numbers it was decided on. It reads only the r
   `v1`):
   computed here; submitted (an opened issue is a draft until posted); validated, once
   `data/community_results.json` holds the exact card, against the checks
-  `tools/ingest_result.mjs` applies to its kind; replicated, when a different volunteer's run of
-  the unit on the same data agrees within 0.02 on every metric, and more than half of all its
-  volunteers' runs agree (the tab lists the metrics that don't), or for a recovery unit recomputed on the published windows; and counted. The cards
-  carry measurements, not weights, so nothing merges them into a model.
-- **Recorded result cards**, by unit: not replicated yet, disagreeing, replicated, in that order.
+  `tools/ingest_result.mjs` applies to its kind; confirmed, when the check's own run of the unit
+  gives the same metrics (or, for a recovery unit, exactly the same counts); and counted, once per
+  unit however many volunteers ran it. The cards carry measurements, not weights, so nothing merges
+  them into a model.
+- **Recorded result cards**, by unit, with the largest difference from the check's own run and,
+  apart from that, how many volunteers ran it. A card recorded before the check ran such units shows
+  as not confirmed yet.
 - **The checkpoint pilot** (`tracks/llm/PILOT.md`), from `data/pilot_status.json`: each
   contribution's held-out validation gate (its score, the current model's, and the margin),
   its replication (the coordinator's run: the bits apart and the delta cosine, against 0.02 and
@@ -254,8 +256,8 @@ criterion that decides it and the numbers it was decided on. It reads only the r
   The open round's shards are listed least covered first.
 
 **What would help next** puts the pilot's shards without a contribution first, then the
-volunteers a merge still needs, units with one volunteer's run, units whose runs disagree, and
-cards in this browser not yet submitted. Submissions refused before they were recorded aren't in
+volunteers a merge still needs, recovery units until six are recorded, and cards in this browser not
+yet submitted. Submissions refused before they were recorded aren't in
 either record; the tab links to the issues labelled `work-unit-rejected` and
 `checkpoint-rejected`, whose replies say why.
 
@@ -315,17 +317,13 @@ Things to know as a maintainer:
   to push. Until then, valid cards wait with `work-unit-pending` and the run fails, so you
   get GitHub's failed-workflow notice.
 - Anyone can open an issue, so a card is a claim until it's checked. `tools/ingest_result.mjs`
-  runs a Track A card's unit again (`tools/track_a_unit.mjs`, Node only, 10 to 25 seconds) and
-  records the card only if every metric is within 0.02 of that run. If the run itself fails, the
-  issue is labelled `work-unit-pending` and retried. Merge cards aren't recomputed
-  yet, so they're checked for form and rely on replication.
-- The page calls a unit replicated when more than half of its volunteers' runs, and at least two,
-  agree with each other, comparing runs only on the same slice dataset. One run that disagrees is
-  shown as left out.
-- "Different volunteers" means different GitHub accounts. Nothing recomputes merge cards yet, so
-  one person with two accounts could make a merge unit look replicated. With Track A cards, that
-  can only inflate the count of runs, since each card's metrics are recomputed. Recovery cards
-  and checkpoint contributions to the pilot (retrained by the coordinator) don't rely on accounts.
+  runs a Track A or merge card's unit again (`tools/run_unit.mjs`, Node only: 10 to 25 seconds for
+  Track A, about 50 for a merge unit) and records the card only if every metric matches: within 0.02
+  or 2%, whichever is larger, or 10% for a score above 5. If the run itself fails, the issue is
+  labelled `work-unit-pending` and retried.
+- The page shows a unit as confirmed on that run alone. The number of volunteers is shown beside it,
+  as different GitHub accounts, and confirms nothing: a copied card is as correct as the one it was
+  copied from. "New units" on the volunteers' table counts the units someone was the first to submit.
 - A card can't hold fields its spec doesn't define, since cards are committed and published as
   submitted. A new field needs a new card version, and its shape in `js/community.js`,
   `js/merge.js` or `js/recovery.js`.

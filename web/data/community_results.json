@@ -151,7 +151,8 @@
             ]
           }
         }
-      }
+      },
+      "recomputed_within": 0
     },
     {
       "issue": 27,
@@ -302,7 +303,8 @@
             ]
           }
         }
-      }
+      },
+      "recomputed_within": 0
     },
     {
       "issue": 28,
@@ -407,7 +409,8 @@
             "cosine": 0.9482
           }
         }
-      }
+      },
+      "recomputed_within": 0
     }
   ]
 }
