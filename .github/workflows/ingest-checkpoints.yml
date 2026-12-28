@@ -9,9 +9,11 @@ name: Ingest checkpoint contributions
 # label. The issue text is untrusted: it's only parsed as JSON and checked, never interpolated
 # into a shell command.
 #
-# Runs share ingest-results.yml's concurrency group, since both commit to main. A run that's
-# cancelled or fails leaves its issue unlabelled or labelled checkpoint-pending, and the
-# scheduled run picks it up.
+# Runs queue behind each other, but not behind ingest-results.yml's: scoring a checkpoint takes up to
+# an hour, and result cards shouldn't wait for it. Both commit to main, each to files of its own, and
+# tools/ingest_issues.mjs starts again from the new main if the other pushed first. pilot.yml writes
+# the same ledger as this, so it's in this queue. A run that's cancelled or fails leaves its issue
+# unlabelled or labelled checkpoint-pending, and the scheduled run picks it up.
 
 on:
   issues:
@@ -26,7 +28,7 @@ permissions:
   actions: write # to request the Pages deploy (pushes with the workflow token don't trigger it)
 
 concurrency:
-  group: ingest-results
+  group: ingest-checkpoints
   cancel-in-progress: false
   queue: max
 
@@ -49,6 +51,7 @@ jobs:
           cache-dependency-path: |
             tracks/llm/requirements.txt
             tracks/llm/constraints.txt
+      - run: python -m pip install -c tracks/llm/constraints.txt setuptools # from PyPI: PyTorch's index may not have it
       - run: python -m pip install -c tracks/llm/constraints.txt torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install -c tracks/llm/constraints.txt -r tracks/llm/requirements.txt
       - name: Record checkpoint issues

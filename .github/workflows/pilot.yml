@@ -27,8 +27,8 @@ permissions:
   contents: write
   actions: write # to request the Pages deploy (pushes with the workflow token don't trigger it)
 
-concurrency:
-  group: ingest-results
+concurrency: # ingest-checkpoints.yml's queue: both write the ledger, so they must never run together
+  group: ingest-checkpoints
   cancel-in-progress: false
   queue: max
 
@@ -47,6 +47,7 @@ jobs:
           cache-dependency-path: |
             tracks/llm/requirements.txt
             tracks/llm/constraints.txt
+      - run: python -m pip install -c tracks/llm/constraints.txt setuptools # from PyPI: PyTorch's index may not have it
       - run: python -m pip install -c tracks/llm/constraints.txt torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install -c tracks/llm/constraints.txt -r tracks/llm/requirements.txt
       - name: Record the action
@@ -70,5 +71,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add tracks/llm/pilot web/data/pilot_status.json
           git commit --quiet -m "Checkpoint pilot: $ACTION, by $ACTOR"
-          git push --quiet origin HEAD:main
+          # Result cards may have been recorded meanwhile. They change no pilot file, so this commit can go
+          # on top of them. After any other change under tracks/, stop: the action must be run again.
+          for attempt in 1 2 3 4 5; do
+            if git push --quiet origin HEAD:main; then break; fi
+            [ "$attempt" -lt 5 ]
+            git fetch --quiet origin main
+            git diff --exit-code --stat HEAD^ FETCH_HEAD -- tracks web/data/pilot_status.json
+            git rebase --quiet FETCH_HEAD
+          done
           gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main

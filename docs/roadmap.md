@@ -13,7 +13,7 @@ Checked items are done. Pick any open one, and say in an issue that you're worki
 - [ ] Control sets: noise, off-source scans, setigen, Voyager 1, TorchSig modulations
 - [x] Shuffled-frame, shuffled-token and Markov-1 surrogates (Live Lab)
 - [ ] Time-reversed and Markov-k surrogates
-- [ ] Starter notebook [Hello, Voyager](../tracks/rnn/hello_voyager.ipynb) confirmed end to end on the real observation
+- [x] Starter notebook [Hello, Voyager](../tracks/rnn/hello_voyager.ipynb) confirmed end to end on the real observation
 
 **Phase 2: Track A (RNN)**
 - [x] GRU, LSTM and one-layer causal attention at matched parameter counts, with persistence and linear baselines (Live Lab)

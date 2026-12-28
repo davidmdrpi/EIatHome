@@ -75,3 +75,14 @@ test('nothing is published when no commit on main has passed', async (t) => {
   assert.equal(gone.status, 1);
   assert.match(gone.stderr, /isn't on main any more/);
 });
+
+test('the workflows that write the pilot’s ledger share a queue, and result cards don’t wait in it', async () => {
+  const group = async (name) => {
+    const text = await readFile(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8');
+    return text.match(/^concurrency:.*\n {2}group: (.+)$/m)?.[1];
+  };
+  const [results, checkpoints, pilot] = await Promise.all(['ingest-results.yml', 'ingest-checkpoints.yml', 'pilot.yml'].map(group));
+  assert.ok(results && checkpoints);
+  assert.equal(pilot, checkpoints);
+  assert.notEqual(results, checkpoints);
+});

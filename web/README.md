@@ -304,11 +304,13 @@ same way.
 
 Things to know as a maintainer:
 
-- Runs share one concurrency group so their commits can't compete, with `queue: max` so
-  waiting runs aren't cancelled. The queue holds 100 runs. Anything a cancelled or failed run
-  missed is recorded by the next scheduled run, which processes every open result issue
-  without a `work-unit-recorded` or `work-unit-rejected` label. Run the workflow by hand to catch up
-  sooner.
+- Result cards queue in one concurrency group, and checkpoints in another with the pilot's rounds
+  (`pilot.yml`), since both write the ledger. So each group's runs go one at a time, with `queue: max`
+  so waiting runs aren't cancelled. A queue holds 100 runs. There are two because scoring a
+  checkpoint can take up to an hour. If both push to `main` at once, the second starts again from the
+  new `main`. Anything a cancelled or failed run missed is recorded by the next scheduled run, which
+  processes every open result issue without a `work-unit-recorded` or `work-unit-rejected` label. Run
+  the workflow by hand to catch up sooner.
 - A card is announced, and its issue labelled and closed, only after it's on `main` and a
   Pages deploy was requested. If a run fails after the push (the deploy request or the reply),
   the issue stays open and unlabelled, and the next run finds the card already stored,

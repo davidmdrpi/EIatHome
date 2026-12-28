@@ -39,6 +39,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0 # to check out the commit that passed
+          persist-credentials: false
       - name: Check out the newest commit that passed the tests
         env:
           GH_TOKEN: ${{ github.token }}
